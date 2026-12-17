@@ -3,9 +3,15 @@
 // Kata laluan dihantar terus kepada pekerja data yang menjana kunci penyulitan.
 // Kata laluan itu sendiri tidak pernah disimpan.
 
-import { arahan } from './pekerja.js?v=0.9';
+import { arahan } from './pekerja.js?v=1.0';
 
 export const MINIT_KUNCI_AUTO = 15;
+
+// Fasa 10: semua tab UHDE dalam browser yang sama dikunci bersama.
+// Jika satu tab dikunci atau data dipadam, tab lain dimuat semula (dan kembali ke skrin kata laluan).
+const saluran = ('BroadcastChannel' in self) ? new BroadcastChannel('uhde-kawalan') : null;
+if (saluran) saluran.onmessage = (e) => { if (e.data === 'kunci' || e.data === 'padam') location.reload(); };
+const beritahuTabLain = (m) => { try { saluran?.postMessage(m); } catch { /* abaikan */ } };
 
 export const statusKunci = () => arahan('statusKunci');
 export const tetapKataLaluan = (kataLaluan) => arahan('sediaKunci', { kataLaluan });
@@ -14,12 +20,14 @@ export const bukaKunci = (kataLaluan) => arahan('bukaKunci', { kataLaluan });
 /** Kunci UHDE: pekerja melupakan kunci dan data, kemudian halaman dimuat semula. */
 export async function kunciSekarang() {
   try { await arahan('kunci'); } catch { /* tetap muat semula */ }
+  beritahuTabLain('kunci');
   location.reload();
 }
 
 /** Padam pangkalan data UHDE dalam browser ini sepenuhnya. */
 export async function padamSemuaData() {
   await arahan('padamSemua');
+  beritahuTabLain('padam');
   location.reload();
 }
 

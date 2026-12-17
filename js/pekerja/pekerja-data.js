@@ -8,7 +8,7 @@
 //  - Satu-satunya sambungan rangkaian ialah ke URL yang pengguna taip sendiri.
 'use strict';
 
-importScripts('../../lib/papaparse.min.js?v=0.9');
+importScripts('../../lib/papaparse.min.js?v=1.0');
 
 const VERSI_DATA = 1;
 const ITERASI_PBKDF2 = 600000;
@@ -213,15 +213,41 @@ async function sediaKunci({ kataLaluan }) {
   return true;
 }
 
+// Fasa 10: had cubaan kata laluan. Selepas 5 kali salah berturut-turut, pengguna perlu menunggu
+// (30 saat, kemudian berganda setiap kali salah lagi, maksimum 15 minit). Rekod ini hanya mengandungi
+// bilangan cubaan dan masa, tiada maklumat peribadi.
+const CUBAAN_BEBAS = 5;
+function tempohTunggu(gagal) {
+  if (gagal < CUBAAN_BEBAS) return 0;
+  return Math.min(30000 * 2 ** (gagal - CUBAAN_BEBAS), 15 * 60 * 1000);
+}
+function teksTempoh(ms) {
+  const saat = Math.ceil(ms / 1000);
+  return saat >= 60 ? `${Math.ceil(saat / 60)} minit` : `${saat} saat`;
+}
+
 async function bukaKunci({ kataLaluan }) {
   const rekod = await dbDapat('tetapan', 'kunci');
   if (!rekod) throw ralatPengguna('TIADA_KL', 'Kata laluan belum ditetapkan. Sila muat semula halaman.');
+  const cubaan = (await dbDapat('tetapan', 'cubaan')) || { id: 'cubaan', gagal: 0, sehingga: 0 };
+  const baki = cubaan.sehingga - Date.now();
+  if (baki > 0) throw ralatPengguna('KL_TUNGGU', `Terlalu banyak cubaan salah. Sila tunggu ${teksTempoh(baki)} sebelum mencuba lagi.`);
   const k = await janaKunci(kataLaluan || '', rekod.garam, rekod.iterasi);
   try {
     const hasil = penyahkod.decode(await nyahsulit(rekod.semak, k));
     if (hasil !== 'UHDE-OK') throw new Error();
   } catch {
-    throw ralatPengguna('KL_SALAH', 'Kata laluan salah. Sila cuba lagi.');
+    cubaan.gagal++;
+    const tunggu = tempohTunggu(cubaan.gagal);
+    cubaan.sehingga = tunggu ? Date.now() + tunggu : 0;
+    await dbSimpan('tetapan', cubaan);
+    throw ralatPengguna('KL_SALAH', tunggu
+      ? `Kata laluan salah (${cubaan.gagal} kali berturut-turut). Sila tunggu ${teksTempoh(tunggu)} sebelum mencuba lagi.`
+      : `Kata laluan salah. Sila cuba lagi. (Baki cubaan sebelum perlu menunggu: ${CUBAAN_BEBAS - cubaan.gagal})`);
+  }
+  if (cubaan.gagal) {
+    const db = await bukaDB();
+    const tx = db.transaction('tetapan', 'readwrite'); tx.objectStore('tetapan').delete('cubaan'); await selesaiTx(tx);
   }
   kunci = k;
   return true;
@@ -311,6 +337,8 @@ async function bacaUrl({ url, barisHeader }, lapor) {
   let format = 'csv';
   if (jenisKandungan.includes('json') || laluan.endsWith('.json') || awal.startsWith('[') || awal.startsWith('{')) format = 'json';
   else if (jenisKandungan.includes('spreadsheetml') || laluan.endsWith('.xlsx') || laluan.endsWith('.xls')) format = 'excel';
+  // Fasa 10: kenal pasti fail Excel dari kandungannya (alamat tanpa sambungan .xlsx)
+  if ((bait[0] === 0x50 && bait[1] === 0x4B && bait[2] === 0x03 && bait[3] === 0x04) || (bait[0] === 0xD0 && bait[1] === 0xCF && bait[2] === 0x11 && bait[3] === 0xE0)) format = 'excel';
 
   const sumber = {
     jenis: google ? 'Google Sheets' : `URL (${format.toUpperCase()})`,
@@ -350,6 +378,7 @@ async function prosesBuffer(buf, format, sumber, barisHeader, lapor) {
   const amaranBaca = [];
   let matriks, workbook = null, sheets = null, sheetAktif = null, dariJson = false;
 
+  semakKandunganFail(new Uint8Array(buf), format); // Fasa 10: tolak fail binari / tersalah jenis
   if (format === 'excel') {
     muatXlsx();
     lapor(10, 'Membuka buku kerja Excel... (fail besar mungkin mengambil masa)');
@@ -376,10 +405,37 @@ async function prosesBuffer(buf, format, sumber, barisHeader, lapor) {
   return binaSetData(dariJson ? 1 : barisHeader, lapor);
 }
 
+// Fasa 10: kesan fail yang bukan data (contoh gambar, program, atau fail rosak) sebelum dibaca.
+function nampakBinari(b) {
+  if ((b[0] === 0xFF && b[1] === 0xFE) || (b[0] === 0xFE && b[1] === 0xFF)) return false; // teks UTF-16
+  const n = Math.min(b.length, 65536);
+  if (!n) return false;
+  let kawalan = 0;
+  for (let i = 0; i < n; i++) {
+    const c = b[i];
+    if (c === 0) return true;
+    if (c < 32 && c !== 9 && c !== 10 && c !== 13 && c !== 12) kawalan++;
+  }
+  return kawalan / n > 0.01;
+}
+
+function semakKandunganFail(b, format) {
+  const zip = b[0] === 0x50 && b[1] === 0x4B && b[2] === 0x03 && b[3] === 0x04;
+  const ole = b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0;
+  if (format === 'excel') {
+    if (zip || ole) return;
+    // Sesetengah sistem mengeksport "xls" yang sebenarnya teks (HTML/CSV). Itu dibenarkan; yang binari bukan Excel ditolak.
+    if (nampakBinari(b)) throw ralatPengguna('BUKAN_EXCEL', 'Fail ini bukan fail Excel yang sah walaupun namanya berakhir .xlsx/.xls. Mungkin fail rosak atau jenis lain yang ditukar nama. Buka dalam Excel dan simpan semula sebagai .xlsx.');
+    return;
+  }
+  if (zip || ole) throw ralatPengguna('SEBENARNYA_EXCEL', 'Fail ini kelihatan seperti fail Excel tetapi namanya berakhir .' + (format === 'json' ? 'json' : 'csv') + '. Tukar nama fail kepada .xlsx (atau .xls) dan import semula.');
+  if (nampakBinari(b)) throw ralatPengguna('BUKAN_TEKS', 'Fail ini bukan fail teks (CSV/JSON). Mungkin fail rosak, gambar, atau program yang ditukar nama. Pastikan anda memilih fail data yang betul.');
+}
+
 function muatXlsx() {
   if (self.XLSX) return;
   try {
-    importScripts('../../lib/xlsx.full.min.js?v=0.9');
+    importScripts('../../lib/xlsx.full.min.js?v=1.0');
   } catch {
     throw ralatPengguna('TIADA_LIB_EXCEL', 'Library Excel (lib/xlsx.full.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
   }
@@ -401,7 +457,10 @@ function matriksDariCsv(teks, lapor) {
   return new Promise((selesai, gagal) => {
     let pemisah;
     // Excel kadang-kadang menulis "sep=;" pada baris pertama
-    const sep = teks.match(/^sep=(.)\r?\n/);
+    // Fasa 10: seragamkan jenis baris baharu (Windows \r\n, Mac lama \r, Linux \n). Fail yang bercampur
+    // (contohnya dua fail dicantum) sebelum ini boleh menyebabkan dua baris tergabung menjadi satu.
+    if (teks.includes('\r')) teks = teks.replace(/\r\n?/g, '\n');
+    const sep = teks.match(/^sep=(.)\n/);
     if (sep) { pemisah = sep[1]; teks = teks.slice(sep[0].length); }
     const matriks = [];
     let bilRalat = 0, pemisahDikesan = pemisah;
@@ -488,7 +547,7 @@ function matriksDariJson(teks, amaranBaca) {
 
   const indeks = new Map();
   const rekodRata = senarai.map(r => {
-    const rata = {};
+    const rata = Object.create(null); // Fasa 10: medan bernama "__proto__" tidak hilang
     ratakan(r, '', rata, 0);
     for (const k of Object.keys(rata)) if (!indeks.has(k)) indeks.set(k, indeks.size);
     return rata;
@@ -2319,8 +2378,8 @@ const HAD_EXCEL_BARIS = 1048575;
 function muatPdf() {
   if (self.jspdf && self.jspdf.jsPDF) return;
   try {
-    importScripts('../../lib/jspdf.umd.min.js?v=0.9');
-    importScripts('../../lib/jspdf.plugin.autotable.min.js?v=0.9');
+    importScripts('../../lib/jspdf.umd.min.js?v=1.0');
+    importScripts('../../lib/jspdf.plugin.autotable.min.js?v=1.0');
   } catch {
     throw ralatPengguna('TIADA_LIB_PDF', 'Library PDF (lib/jspdf.umd.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
   }

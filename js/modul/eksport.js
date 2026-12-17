@@ -3,11 +3,11 @@
 // laporan statistik (Excel/PDF) dan hasil perbandingan (Excel/CSV/PDF).
 // Fail dibina oleh pekerja data dalam browser; tiada data dihantar ke server.
 
-import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.9';
-import { arahan } from '../teras/pekerja.js?v=0.9';
-import { tetap } from '../teras/keadaan.js?v=0.9';
-import * as stor from '../teras/stor.js?v=0.9';
-import { keadaanLaporan } from './analytics.js?v=0.9';
+import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=1.0';
+import { arahan } from '../teras/pekerja.js?v=1.0';
+import { tetap } from '../teras/keadaan.js?v=1.0';
+import * as stor from '../teras/stor.js?v=1.0';
+import { keadaanLaporan } from './analytics.js?v=1.0';
 
 const $ = (id) => document.getElementById(id);
 const LABEL_JENIS = { teks: 'teks', nombor: 'nombor', tarikh: 'tarikh', ic: 'No KP', kategori: 'kategori', kosong: 'kosong' };
@@ -168,7 +168,12 @@ async function muatData() {
   const kolum = kolumDipilih();
   if (!kolum.length) { ralat('Pilih sekurang-kurangnya satu kolum.'); return; }
   const format = nilaiRadio('ek-format');
-  await jalankan('Menyediakan fail data...', 'eksportData', {
+  // Fasa 10: amaran masa untuk Excel besar (ujian: 300,000 rekod mengambil kira-kira 20 saat)
+  const bil = nilaiRadio('ek-sumber') === 'tapisan' && konteks.tapisan ? konteks.tapisan.bil : (konteks.set?.bilRekod || 0);
+  const mesej = format === 'xlsx' && bil > 150000
+    ? `Menyediakan fail Excel besar (${nombor(bil)} rekod). Ini mungkin mengambil masa hingga 30 saat. Untuk data sangat besar, format CSV lebih pantas dan ringan.`
+    : 'Menyediakan fail data...';
+  await jalankan(mesej, 'eksportData', {
     sumber: nilaiRadio('ek-sumber'), kolum, format,
     namaAsas: $('ek-nama-fail').value,
     pilihanCsv: { pemisah: $('ek-pemisah').value, icExcel: $('ek-ic-excel').checked, lindungFormula: $('ek-lindung').checked },

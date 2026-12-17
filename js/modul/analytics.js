@@ -5,11 +5,11 @@
 // dan atas rekod tapisan aktif jika pengguna memilihnya.
 // Carta dilukis dengan Chart.js (lib/chart.umd.min.js), tanpa sambungan internet.
 
-import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.9';
-import { arahan } from '../teras/pekerja.js?v=0.9';
-import { tetap } from '../teras/keadaan.js?v=0.9';
-import * as stor from '../teras/stor.js?v=0.9';
-import { LABEL_OP, OP_IKUT_JENIS } from './filter.js?v=0.9';
+import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=1.0';
+import { arahan } from '../teras/pekerja.js?v=1.0';
+import { tetap } from '../teras/keadaan.js?v=1.0';
+import * as stor from '../teras/stor.js?v=1.0';
+import { LABEL_OP, OP_IKUT_JENIS } from './filter.js?v=1.0';
 
 // Warna carta: urutan tetap (siri ke-n sentiasa warna ke-n). Lebihan digabung sebagai "Lain-lain" (kelabu).
 const WARNA = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];

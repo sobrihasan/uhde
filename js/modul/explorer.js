@@ -3,10 +3,10 @@
 // pilih/sembunyi/susun kolum dan butiran rekod.
 // Semua carian dan susunan dibuat oleh pekerja data. Skrin hanya menerima satu halaman.
 
-import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.9';
-import { arahan } from '../teras/pekerja.js?v=0.9';
-import { tetap } from '../teras/keadaan.js?v=0.9';
-import * as stor from '../teras/stor.js?v=0.9';
+import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=1.0';
+import { arahan } from '../teras/pekerja.js?v=1.0';
+import { tetap } from '../teras/keadaan.js?v=1.0';
+import * as stor from '../teras/stor.js?v=1.0';
 
 const LABEL_JENIS = { teks: 'Teks', nombor: 'Nombor', tarikh: 'Tarikh', ic: 'No. IC', kategori: 'Kategori', kosong: 'Kosong' };
 

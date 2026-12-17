@@ -11,8 +11,22 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 - Tiada data dihantar kepada AI, server atau perkhidmatan luar.
 - Kata laluan yang terlupa tidak boleh dipulihkan.
 - JANGAN letak fail data pesakit sebenar dalam folder ini atau dalam GitHub.
+- Selepas 5 kali kata laluan salah berturut-turut, perlu menunggu 30 saat (berganda setiap kali salah lagi, maksimum 15 minit).
+- UHDE dikunci automatik selepas 15 minit tanpa aktiviti. Kunci di satu tab = semua tab UHDE dikunci.
+- Fail yang dieksport (Excel/CSV/PDF) TIDAK disulitkan. Simpan di tempat selamat dan padam apabila tidak diperlukan.
 
 ## Senarai perubahan
+### Versi 1.0 (Fasa 10) - 17/12/2026
+- Ujian keselamatan, prestasi dan kestabilan penuh. Laporan dalam dokumen panduan (bahagian Fasa 10).
+- Baiki: fail CSV dengan jenis baris baharu bercampur (\r\n dan \n) boleh menyebabkan dua baris tergabung. Kini diseragamkan.
+- Baiki: fail binari (gambar, program, fail rosak) yang dinamakan .csv/.xlsx kini ditolak dengan mesej jelas, bukan dibaca sebagai data sampah.
+- Baiki: fail Excel yang tersalah nama .csv dikesan dan pengguna diberitahu cara membetulkan.
+- Baiki: medan JSON bernama "__proto__" tidak lagi hilang.
+- Baharu: had cubaan kata laluan (tunggu selepas 5 kali salah).
+- Baharu: kunci satu tab mengunci semua tab UHDE; padam semua data memuat semula tab lain.
+- Baharu: amaran masa apabila mengeksport Excel melebihi 150,000 rekod.
+- Prestasi diuji hingga 300,450 rekod tanpa skrin membeku.
+
 ### Versi 0.9 (Fasa 9) - 17/12/2026
 - Skrin baharu "Projek": simpan kerja dengan nama dan keterangan, buka semula, namakan semula, padam.
 - Satu projek boleh ada beberapa set data. Butang "Jadikan aktif" untuk bertukar set dalam projek.
@@ -73,7 +87,7 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 | Sumber | Status |
 | --- | --- |
 | Excel .xlsx | Diuji (100,150 rekod data palsu) |
-| CSV (koma, titik koma, UTF-8, Windows-1252) | Diuji (100,150 rekod data palsu) |
+| CSV (koma, titik koma, UTF-8, Windows-1252) | Diuji (hingga 300,450 rekod data palsu) |
 | JSON (senarai rekod, bersarang) | Diuji (200 rekod data palsu) |
 | Excel .xls (format lama) | Belum diuji |
 | Google Sheets / URL | Belum diuji dengan sumber sebenar |
