@@ -267,3 +267,25 @@ dialog.dialog.lebar { width: min(760px, 94vw); }
 .cl-langkah li .kanan { margin-left: auto; color: var(--teks-lembut); font-size: 0.82rem; }
 .bar-mini { display: inline-block; height: 8px; background: var(--navy-100); border-radius: 4px; width: 120px; vertical-align: middle; overflow: hidden; margin-right: 8px; }
 .bar-mini span { display: block; height: 100%; background: var(--kuning); }
+
+/* ---------- Data Analytics (Fasa 6) ---------- */
+.baris-borang.tengah { justify-content: center; }
+.an-asas { font-weight: 600; color: var(--navy-800); }
+.an-tapisan { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 8px; background: var(--navy-100); border-left: 4px solid var(--navy-700); margin-bottom: 12px; font-size: 0.9rem; }
+.an-tapisan label { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; cursor: pointer; }
+.an-subtajuk { margin-top: 16px; }
+.an-kad { position: relative; padding-right: 34px; }
+.an-kad .label { text-transform: none; letter-spacing: 0; }
+.an-kad-buang { position: absolute; top: 6px; right: 6px; border: none; background: transparent; color: var(--teks-lembut); font-size: 1.1rem; cursor: pointer; border-radius: 4px; line-height: 1; padding: 2px 6px; }
+.an-kad-buang:hover { background: var(--merah-100); color: var(--merah); }
+.an-hasil { border: 1px solid var(--garis); border-top: 4px solid var(--teal-600); border-radius: var(--jejari); padding: 16px 18px; margin-top: 8px; background: #fafcfe; }
+.an-hasil .label { font-size: 0.85rem; color: var(--teks-lembut); font-weight: 600; }
+.an-hasil-nombor { font-size: 2.2rem; font-weight: 700; color: var(--navy-900); margin: 4px 0; }
+.an-hasil-syarat { color: var(--navy-800); font-weight: 600; margin-bottom: 4px; }
+.an-carta { position: relative; height: 340px; margin: 10px 0 16px; }
+.an-jadual td.angka, .an-jadual th.angka { text-align: right; font-variant-numeric: tabular-nums; }
+.an-jadual td.sifar { color: #a0aabb; }
+.an-jadual td.tebal { font-weight: 600; }
+.an-jadual tr.istimewa td { color: var(--teks-lembut); font-style: italic; }
+.an-jadual tfoot td { font-weight: 700; background: var(--navy-100); border-top: 2px solid var(--navy-700); position: sticky; bottom: 0; }
+#an-panel-kira .ft-syarat { grid-template-columns: 34px minmax(160px, 1fr) minmax(170px, 1fr) minmax(200px, 2fr) 40px; }

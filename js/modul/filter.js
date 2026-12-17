@@ -3,12 +3,12 @@
 // Kiraan rekod sepadan dikemas kini secara langsung. Tapisan boleh disimpan dan digunakan semula.
 // Pengiraan sebenar dibuat oleh pekerja data.
 
-import { el, isiSemula, nombor, ralat, toast, sahkan, tarikhMasa } from '../teras/mesej.js';
-import { arahan } from '../teras/pekerja.js';
+import { el, isiSemula, nombor, ralat, toast, sahkan, tarikhMasa } from '../teras/mesej.js?v=0.6';
+import { arahan } from '../teras/pekerja.js?v=0.6';
 
 const LABEL_JENIS = { teks: 'Teks', nombor: 'Nombor', tarikh: 'Tarikh', ic: 'No. IC', kategori: 'Kategori', kosong: 'Kosong' };
 
-const LABEL_OP = {
+export const LABEL_OP = {
   sama: 'sama dengan', tidak_sama: 'tidak sama dengan', mengandungi: 'mengandungi', tidak_mengandungi: 'tidak mengandungi',
   bermula: 'bermula dengan', berakhir: 'berakhir dengan', salah_satu: 'salah satu daripada', bukan_salah_satu: 'bukan daripada',
   kosong: 'kosong', tidak_kosong: 'tidak kosong',
@@ -17,7 +17,7 @@ const LABEL_OP = {
   pada: 'pada tarikh', sebelum: 'sebelum', selepas: 'selepas', antara_tarikh: 'antara (termasuk)',
 };
 
-const OP_IKUT_JENIS = {
+export const OP_IKUT_JENIS = {
   nombor: ['lebih', 'lebih_sama', 'kurang', 'kurang_sama', 'antara', 'nom_sama', 'nom_tidak_sama', 'salah_satu', 'bukan_salah_satu', 'kosong', 'tidak_kosong'],
   tarikh: ['antara_tarikh', 'pada', 'sebelum', 'selepas', 'mengandungi', 'kosong', 'tidak_kosong'],
   kategori: ['salah_satu', 'bukan_salah_satu', 'sama', 'tidak_sama', 'mengandungi', 'tidak_mengandungi', 'kosong', 'tidak_kosong'],

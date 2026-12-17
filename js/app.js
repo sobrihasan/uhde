@@ -1,14 +1,15 @@
 // UHDE - app.js
 // Permulaan aplikasi: skrin kunci, navigasi sidebar, dashboard dan tetapan.
 
-import { el, isiSemula, nombor, saizFail, tarikhMasa, toast, ralat, sahkan, tunjukLoading, kemaskiniLoading, tutupLoading } from './teras/mesej.js';
-import * as keselamatan from './teras/keselamatan.js';
-import * as stor from './teras/stor.js';
-import { dapat, tetap, dengar } from './teras/keadaan.js';
-import * as modulImport from './modul/import.js';
-import * as modulExplorer from './modul/explorer.js';
-import * as modulFilter from './modul/filter.js';
-import * as modulCleaning from './modul/cleaning.js';
+import { el, isiSemula, nombor, saizFail, tarikhMasa, toast, ralat, sahkan, tunjukLoading, kemaskiniLoading, tutupLoading } from './teras/mesej.js?v=0.6';
+import * as keselamatan from './teras/keselamatan.js?v=0.6';
+import * as stor from './teras/stor.js?v=0.6';
+import { dapat, tetap, dengar } from './teras/keadaan.js?v=0.6';
+import * as modulImport from './modul/import.js?v=0.6';
+import * as modulExplorer from './modul/explorer.js?v=0.6';
+import * as modulFilter from './modul/filter.js?v=0.6';
+import * as modulCleaning from './modul/cleaning.js?v=0.6';
+import * as modulAnalytics from './modul/analytics.js?v=0.6';
 
 const TAJUK = {
   dashboard: 'Dashboard',
@@ -16,6 +17,7 @@ const TAJUK = {
   explorer: 'Data Explorer',
   filter: 'Smart Filter',
   cleaning: 'Data Cleaning',
+  analytics: 'Data Analytics',
   tetapan: 'Tetapan & Keselamatan',
 };
 
@@ -103,6 +105,7 @@ async function masukAplikasi() {
   modulExplorer.mula({ pergiKe, paparRingkasan });
   modulFilter.mula({ pergiKe, muatSemulaExplorer: () => modulExplorer.masuk() });
   modulCleaning.mula();
+  modulAnalytics.mula();
   pergiKe('dashboard');
 }
 
@@ -124,6 +127,7 @@ function pergiKe(skrin) {
   if (skrin === 'explorer') modulExplorer.masuk();
   if (skrin === 'filter') modulFilter.masuk();
   if (skrin === 'cleaning') modulCleaning.masuk();
+  if (skrin === 'analytics') modulAnalytics.masuk();
   window.scrollTo(0, 0);
 }
 

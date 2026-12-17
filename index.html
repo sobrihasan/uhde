@@ -10,9 +10,9 @@
   <meta name="referrer" content="no-referrer">
   <title>UHDE - Universal Data Extractor</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/tema.css">
-  <link rel="stylesheet" href="css/susunatur.css">
-  <link rel="stylesheet" href="css/komponen.css">
+  <link rel="stylesheet" href="css/tema.css?v=0.6">
+  <link rel="stylesheet" href="css/susunatur.css?v=0.6">
+  <link rel="stylesheet" href="css/komponen.css?v=0.6">
 </head>
 <body>
 
@@ -71,7 +71,7 @@
         <li><button data-skrin="explorer"><span class="ikon">&#9776;</span>Data Explorer</button></li>
         <li><button data-skrin="filter"><span class="ikon">&#9881;</span>Smart Filter</button></li>
         <li><button data-skrin="cleaning"><span class="ikon">&#10003;</span>Data Cleaning</button></li>
-        <li><button data-skrin="analytics" disabled><span class="ikon">&#9650;</span>Data Analytics<span class="lencana-fasa">Fasa 6</span></button></li>
+        <li><button data-skrin="analytics"><span class="ikon">&#9650;</span>Data Analytics</button></li>
         <li><button data-skrin="comparison" disabled><span class="ikon">&#8644;</span>Data Comparison<span class="lencana-fasa">Fasa 7</span></button></li>
         <li><button data-skrin="export" disabled><span class="ikon">&#8681;</span>Data Export<span class="lencana-fasa">Fasa 8</span></button></li>
         <li class="nav-tajuk">Urus</li>
@@ -80,7 +80,7 @@
       </ul>
       <div class="sidebar-kaki">
         <button class="butang gelap kecil" id="butang-kunci">&#128274; Kunci sekarang</button>
-        <div>Versi 0.5 (Fasa 5)</div>
+        <div>Versi 0.6 (Fasa 6)</div>
         <div>Data diproses dalam browser ini sahaja.</div>
       </div>
     </aside>
@@ -377,6 +377,197 @@
           </div>
         </section>
 
+        <!-- ---------- DATA ANALYTICS (Fasa 6) ---------- -->
+        <section id="skrin-analytics" data-skrin-isi="analytics" class="tersembunyi">
+          <div class="kad" id="an-tiada">
+            <div class="kosong-besar">
+              <div class="ikon-besar">&#9650;</div>
+              <p>Pilih set data untuk dianalisis.</p>
+              <div class="baris-borang tengah">
+                <select id="an-pilih-set" aria-label="Pilih set data"></select>
+                <button class="butang" id="an-buka">Buka set data</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="an-utama" class="tersembunyi">
+            <div class="kad">
+              <div class="kepala-seksyen">
+                <h2>Data yang dianalisis</h2>
+                <span class="lencana teal" id="an-nama-set"></span>
+              </div>
+              <p id="an-asas" class="an-asas"></p>
+              <div id="an-tapisan-kotak" class="an-tapisan tersembunyi">
+                <label><input type="checkbox" id="an-guna-tapisan" checked> Guna tapisan aktif:</label>
+                <span id="an-tapisan-teks"></span>
+              </div>
+              <h3 class="an-subtajuk">Kad ringkasan</h3>
+              <div class="grid-statistik" id="an-kad"></div>
+              <p class="kecil teks-lembut">Tambah kad sendiri melalui tab "Pengiraan" di bawah (butang "+ Tambah ke kad ringkasan"). Kad dikira semula setiap kali skrin ini dibuka.</p>
+            </div>
+
+            <div class="kad">
+              <div class="tab-bar" id="an-tab" role="tablist">
+                <button class="aktif" data-tab="kira" role="tab">Pengiraan</button>
+                <button data-tab="kumpulan" role="tab">Kumpulan &amp; carta</button>
+                <button data-tab="silang" role="tab">Jadual silang</button>
+              </div>
+
+              <!-- Tab 1: Pengiraan -->
+              <div id="an-panel-kira">
+                <div class="baris-borang">
+                  <label>Jenis pengiraan
+                    <select id="an-fungsi">
+                      <option value="count">Bilangan rekod (COUNT)</option>
+                      <option value="counta">Bilangan sel berisi (COUNTA)</option>
+                      <option value="unik">Bilangan nilai unik</option>
+                      <option value="sum">Jumlah (SUM)</option>
+                      <option value="avg">Purata (AVERAGE)</option>
+                      <option value="min">Minimum (MIN)</option>
+                      <option value="max">Maksimum (MAX)</option>
+                      <option value="countif">Kira bersyarat (COUNTIF)</option>
+                      <option value="countifs">Kira beberapa syarat (COUNTIFS)</option>
+                      <option value="peratus">Peratus rekod memenuhi syarat</option>
+                    </select>
+                  </label>
+                  <label id="an-label-kolum" class="tersembunyi">Kolum
+                    <select id="an-kolum"></select>
+                  </label>
+                </div>
+                <p id="an-fungsi-terang" class="teks-lembut kecil"></p>
+                <div id="an-syarat-bekas" class="tersembunyi">
+                  <div id="an-syarat"></div>
+                  <button class="butang kedua kecil" id="an-tambah-syarat">+ Tambah syarat (DAN)</button>
+                </div>
+                <div class="baris-borang"><button class="butang" id="an-kira">Kira</button></div>
+                <div id="an-hasil-kira" aria-live="polite"></div>
+              </div>
+
+              <!-- Tab 2: Kumpulan & carta -->
+              <div id="an-panel-kumpulan" class="tersembunyi">
+                <div class="baris-borang">
+                  <label>Kumpulkan ikut kolum
+                    <select id="an-k-kolum"></select>
+                  </label>
+                  <label id="an-k-label-tempoh" class="tersembunyi">Tempoh
+                    <select id="an-k-tempoh">
+                      <option value="hari">Harian</option>
+                      <option value="bulan" selected>Bulanan</option>
+                      <option value="suku">Suku tahun</option>
+                      <option value="tahun">Tahunan</option>
+                    </select>
+                  </label>
+                  <label id="an-k-label-julat" class="tersembunyi">Lebar julat (kosong = setiap nilai)
+                    <input type="number" id="an-k-julat" min="0" step="any" placeholder="contoh 1 atau 10">
+                  </label>
+                  <label>Ukuran
+                    <select id="an-k-fungsi">
+                      <option value="count">Bilangan rekod</option>
+                      <option value="sum">Jumlah (SUM)</option>
+                      <option value="avg">Purata (AVERAGE)</option>
+                      <option value="min">Minimum (MIN)</option>
+                      <option value="max">Maksimum (MAX)</option>
+                    </select>
+                  </label>
+                  <label id="an-k-label-ukur" class="tersembunyi">Kolum nombor
+                    <select id="an-k-ukur"></select>
+                  </label>
+                </div>
+                <div class="baris-borang">
+                  <label id="an-k-label-susun">Susunan
+                    <select id="an-k-susun">
+                      <option value="bil">Paling banyak dahulu</option>
+                      <option value="label">Ikut abjad / nilai</option>
+                    </select>
+                  </label>
+                  <label id="an-k-label-had">Papar
+                    <select id="an-k-had">
+                      <option value="10">10 teratas</option>
+                      <option value="20" selected>20 teratas</option>
+                      <option value="50">50 teratas</option>
+                      <option value="100">100 teratas</option>
+                      <option value="1000">Semua (hingga 1,000)</option>
+                    </select>
+                  </label>
+                  <label>Jenis carta
+                    <select id="an-k-carta">
+                      <option value="bar">Bar (menegak)</option>
+                      <option value="bar_mendatar">Bar (mendatar)</option>
+                      <option value="pai">Pai</option>
+                      <option value="donut">Donut</option>
+                      <option value="garis">Garis (untuk tarikh)</option>
+                    </select>
+                  </label>
+                  <button class="butang" id="an-k-jana">Jana jadual &amp; carta</button>
+                </div>
+                <div id="an-k-hasil"></div>
+              </div>
+
+              <!-- Tab 3: Jadual silang -->
+              <div id="an-panel-silang" class="tersembunyi">
+                <p class="teks-lembut kecil">Jadual silang (cross-tab) mengira rekod bagi setiap gabungan dua kolum. Contoh: Fasiliti (baris) mengikut Status (lajur).</p>
+                <div class="baris-borang">
+                  <label>Baris
+                    <select id="an-s-baris"></select>
+                  </label>
+                  <label id="an-s-label-tempoh-baris" class="tersembunyi">Tempoh baris
+                    <select id="an-s-tempoh-baris">
+                      <option value="hari">Harian</option>
+                      <option value="bulan" selected>Bulanan</option>
+                      <option value="suku">Suku tahun</option>
+                      <option value="tahun">Tahunan</option>
+                    </select>
+                  </label>
+                  <label id="an-s-label-julat-baris" class="tersembunyi">Lebar julat baris
+                    <input type="number" id="an-s-julat-baris" min="0" step="any" placeholder="kosong = setiap nilai">
+                  </label>
+                  <label>Lajur
+                    <select id="an-s-lajur"></select>
+                  </label>
+                  <label id="an-s-label-tempoh-lajur" class="tersembunyi">Tempoh lajur
+                    <select id="an-s-tempoh-lajur">
+                      <option value="hari">Harian</option>
+                      <option value="bulan">Bulanan</option>
+                      <option value="suku">Suku tahun</option>
+                      <option value="tahun" selected>Tahunan</option>
+                    </select>
+                  </label>
+                  <label id="an-s-label-julat-lajur" class="tersembunyi">Lebar julat lajur
+                    <input type="number" id="an-s-julat-lajur" min="0" step="any" placeholder="kosong = setiap nilai">
+                  </label>
+                </div>
+                <div class="baris-borang">
+                  <label>Baris maksimum
+                    <select id="an-s-had">
+                      <option value="10">10</option>
+                      <option value="30" selected>30</option>
+                      <option value="50">50</option>
+                      <option value="100">100</option>
+                    </select>
+                  </label>
+                  <label>Papar dalam jadual
+                    <select id="an-s-papar">
+                      <option value="bil">Bilangan sahaja</option>
+                      <option value="baris">Bilangan + % dalam baris</option>
+                      <option value="lajur">Bilangan + % dalam lajur</option>
+                      <option value="jumlah">Bilangan + % daripada jumlah</option>
+                    </select>
+                  </label>
+                  <label>Jenis carta
+                    <select id="an-s-carta">
+                      <option value="bertindan">Bar bertindan</option>
+                      <option value="bertindan100">Bar bertindan 100%</option>
+                      <option value="berkumpulan">Bar berkumpulan</option>
+                    </select>
+                  </label>
+                  <button class="butang" id="an-s-jana">Jana jadual silang</button>
+                </div>
+                <div id="an-s-hasil"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- ---------- TETAPAN ---------- -->
         <section id="skrin-tetapan" data-skrin-isi="tetapan" class="tersembunyi">
           <div class="kad">
@@ -456,6 +647,7 @@
 
   <div class="bekas-toast" id="bekas-toast" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js"></script>
+  <script src="lib/chart.umd.min.js?v=0.6"></script>
+  <script type="module" src="js/app.js?v=0.6"></script>
 </body>
 </html>

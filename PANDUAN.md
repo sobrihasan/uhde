@@ -13,6 +13,15 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 - JANGAN letak fail data pesakit sebenar dalam folder ini atau dalam GitHub.
 
 ## Senarai perubahan
+### Versi 0.6 (Fasa 6) - 17/12/2026
+- Modul Data Analytics: COUNT, COUNTA, bilangan nilai unik, SUM, AVERAGE, MIN, MAX (nombor dan tarikh), COUNTIF, COUNTIFS dan peratus rekod memenuhi syarat.
+- Kumpulan ikut kategori, tarikh (harian, bulanan, suku tahun, tahunan) atau julat nombor, dengan bilangan, peratus dan pilihan SUM/AVERAGE/MIN/MAX bagi kolum nombor.
+- Jadual silang (cross-tab) dengan jumlah baris/lajur dan peratus ikut baris, lajur atau jumlah.
+- Carta bar (menegak/mendatar), pai, donut, garis, bar bertindan, bar bertindan 100% dan bar berkumpulan (Chart.js, tanpa internet). Jadual angka sentiasa dipaparkan di bawah carta.
+- Kad ringkasan boleh ditambah daripada hasil pengiraan; dikira semula setiap kali skrin dibuka.
+- Analisis menggunakan data selepas pembersihan, dan rekod tapisan aktif (boleh dimatikan).
+- Tanda versi pada semua fail (?v=0.6) supaya browser tidak menggunakan fail lama selepas kemas kini.
+
 ### Versi 0.5 (Fasa 5) - 17/12/2026
 - Modul Data Cleaning: kesan rekod pendua (semua kolum, atau ikut kolum IC), sel kosong, format tarikh tidak seragam, IC 11 digit, format IC campuran, IC format saintifik, ruang berlebihan, huruf besar/kecil tidak seragam.
 - Setiap cadangan mesti dilihat (preview) sebelum boleh diluluskan. Data asal disimpan; perubahan disimpan sebagai langkah yang boleh dibatalkan satu demi satu atau semua sekali.
@@ -47,3 +56,4 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 ## Library pihak ketiga (dalam folder lib/, tidak diubah)
 - SheetJS Community Edition 0.20.3 (Apache 2.0) - https://sheetjs.com
 - PapaParse 5.7.2 (MIT) - https://www.papaparse.com
+- Chart.js 4.6.3 (MIT) - https://www.chartjs.org

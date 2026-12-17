@@ -8,7 +8,7 @@
 //  - Satu-satunya sambungan rangkaian ialah ke URL yang pengguna taip sendiri.
 'use strict';
 
-importScripts('../../lib/papaparse.min.js');
+importScripts('../../lib/papaparse.min.js?v=0.6');
 
 const VERSI_DATA = 1;
 const ITERASI_PBKDF2 = 600000;
@@ -379,7 +379,7 @@ async function prosesBuffer(buf, format, sumber, barisHeader, lapor) {
 function muatXlsx() {
   if (self.XLSX) return;
   try {
-    importScripts('../../lib/xlsx.full.min.js');
+    importScripts('../../lib/xlsx.full.min.js?v=0.6');
   } catch {
     throw ralatPengguna('TIADA_LIB_EXCEL', 'Library Excel (lib/xlsx.full.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
   }
@@ -1655,3 +1655,393 @@ async function batalCleaning({ semua }, lapor) {
   lapor(100, 'Siap');
   return { meta, tapisanDikira };
 }
+
+// ======================= FASA 6: DATA ANALYTICS =======================
+// Semua pengiraan analitik dibuat di sini, atas data semasa (selepas pembersihan).
+// Jika pengguna memilih "guna tapisan aktif", hanya rekod dalam tapisan aktif dikira.
+
+const HAD_KUMPULAN = 1000;       // had kumpulan yang dipulangkan untuk satu jadual
+const NAMA_BULAN = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+const LABEL_KOSONG = '(kosong)';
+const LABEL_TARIKH_SALAH = '(tarikh tidak dikenali)';
+const LABEL_BUKAN_NOMBOR = '(bukan nombor)';
+
+/** Senarai nombor baris yang dianalisis: semua rekod, atau rekod dalam tapisan aktif. */
+function indeksAnalitik(gunaTapisan) {
+  if (gunaTapisan && semasa.tapisan) return semasa.tapisan.indeks;
+  return null; // null = semua rekod
+}
+
+function untukSetiap(indeks, f) {
+  const rows = semasa.rows;
+  if (indeks) { for (let n = 0; n < indeks.length; n++) f(rows[indeks[n]]); }
+  else { for (let i = 0; i < rows.length; i++) f(rows[i]); }
+}
+
+function cariKolum(nama, tempat = 'Kolum') {
+  const j = semasa.kolum.indexOf(nama);
+  if (j < 0) throw ralatPengguna('ANALITIK_KOLUM', `${tempat}: sila pilih kolum yang wujud dalam set data ini.`);
+  return j;
+}
+
+/** Tarikh teks -> {y, m, d} yang sah, atau null. */
+function bahagianTarikh(t) {
+  const v = nilaiTarikh(String(t).trim());
+  if (Number.isNaN(v)) return null;
+  const n = Math.floor(v);
+  const y = Math.floor(n / 1e4), m = Math.floor(n / 100) % 100, d = n % 100;
+  if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1000) return null;
+  return { y, m, d };
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+function formatAngka(x, perpuluhan = 2) {
+  if (!Number.isFinite(x)) return '-';
+  const bulat = Math.abs(x - Math.round(x)) < 1e-9;
+  return x.toLocaleString('en-MY', { minimumFractionDigits: bulat ? 0 : Math.min(perpuluhan, 2), maximumFractionDigits: bulat ? 0 : perpuluhan });
+}
+
+async function analitikKonteks({ gunaTapisan = true }) {
+  perluSetAktif();
+  const indeks = indeksAnalitik(gunaTapisan);
+  return {
+    meta: semasa.meta, kolum: semasa.kolum, jenis: semasa.jenis,
+    bilRekod: indeks ? indeks.length : semasa.rows.length,
+    bilSemua: semasa.rows.length,
+    adaTapisan: !!semasa.tapisan,
+    tapisan: semasa.tapisan ? semasa.tapisan.ringkasan : null,
+    bilTapisan: semasa.tapisan ? semasa.tapisan.indeks.length : null,
+    bilLangkahCleaning: (semasa.ops || []).length,
+  };
+}
+
+const FUNGSI_ANALITIK = {
+  count: 'Bilangan rekod (COUNT)',
+  counta: 'Bilangan sel berisi (COUNTA)',
+  unik: 'Bilangan nilai unik',
+  sum: 'Jumlah (SUM)',
+  avg: 'Purata (AVERAGE)',
+  min: 'Minimum (MIN)',
+  max: 'Maksimum (MAX)',
+  countif: 'Kira bersyarat (COUNTIF)',
+  countifs: 'Kira beberapa syarat (COUNTIFS)',
+  peratus: 'Peratus rekod memenuhi syarat',
+};
+
+/** Bina fungsi syarat (semua mesti benar) daripada senarai syarat, guna enjin Smart Filter. */
+function binaSyaratAnalitik(syarat) {
+  if (!Array.isArray(syarat) || !syarat.length) throw ralatPengguna('ANALITIK_SYARAT', 'Tambah sekurang-kurangnya satu syarat.');
+  const t = susunTapisan({ gabung: 'dan', kumpulan: [{ gabung: 'dan', syarat }] });
+  const fungsi = t.kumpulan[0].fungsi;
+  return { uji: (r) => { for (const f of fungsi) if (!f(r)) return false; return true; }, ringkasan: t.ringkasan };
+}
+
+async function analitikKira({ fungsi, kolum, syarat, gunaTapisan = true }) {
+  perluSetAktif();
+  if (!FUNGSI_ANALITIK[fungsi]) throw ralatPengguna('ANALITIK_FUNGSI', 'Sila pilih jenis pengiraan.');
+  const indeks = indeksAnalitik(gunaTapisan);
+  const asas = indeks ? indeks.length : semasa.rows.length;
+  const hasil = { fungsi, label: FUNGSI_ANALITIK[fungsi], asas, kolum: kolum || null };
+
+  if (fungsi === 'count') {
+    hasil.nilai = asas; hasil.papar = nombor_(asas);
+    return hasil;
+  }
+  if (fungsi === 'countif' || fungsi === 'countifs' || fungsi === 'peratus') {
+    if (fungsi === 'countif' && Array.isArray(syarat) && syarat.length > 1) syarat = syarat.slice(0, 1);
+    const s = binaSyaratAnalitik(syarat);
+    let bil = 0;
+    untukSetiap(indeks, (r) => { if (s.uji(r)) bil++; });
+    hasil.syarat = s.ringkasan;
+    hasil.bil = bil;
+    if (fungsi === 'peratus') {
+      hasil.nilai = asas ? (bil / asas) * 100 : 0;
+      hasil.papar = asas ? formatAngka(hasil.nilai, 1) + '%' : '-';
+      hasil.nota = `${nombor_(bil)} daripada ${nombor_(asas)} rekod`;
+    } else {
+      hasil.nilai = bil; hasil.papar = nombor_(bil);
+      hasil.nota = asas ? `${formatAngka((bil / asas) * 100, 1)}% daripada ${nombor_(asas)} rekod` : '';
+    }
+    return hasil;
+  }
+
+  const j = cariKolum(kolum);
+  const jenis = semasa.jenis[j];
+  if (fungsi === 'counta' || fungsi === 'unik') {
+    let bil = 0; const unik = new Set();
+    untukSetiap(indeks, (r) => { const v = r[j].trim(); if (v !== '') { bil++; if (fungsi === 'unik') unik.add(v); } });
+    hasil.nilai = fungsi === 'unik' ? unik.size : bil;
+    hasil.papar = nombor_(hasil.nilai);
+    hasil.nota = fungsi === 'counta' ? `${nombor_(asas - bil)} sel kosong` : `daripada ${nombor_(bil)} sel berisi`;
+    return hasil;
+  }
+
+  // MIN / MAX boleh untuk tarikh; SUM / AVERAGE hanya untuk nombor
+  if (jenis === 'tarikh' && (fungsi === 'min' || fungsi === 'max')) {
+    let terbaik = NaN, teks = '', bil = 0, salah = 0;
+    untukSetiap(indeks, (r) => {
+      const t = r[j].trim();
+      if (t === '') return;
+      const b = bahagianTarikh(t);
+      if (!b) { salah++; return; }
+      const v = b.y * 1e4 + b.m * 100 + b.d;
+      bil++;
+      if (Number.isNaN(terbaik) || (fungsi === 'min' ? v < terbaik : v > terbaik)) { terbaik = v; teks = `${pad2(b.d)}/${pad2(b.m)}/${b.y}`; }
+    });
+    hasil.nilai = terbaik; hasil.papar = bil ? teks : '-';
+    hasil.bilDigunakan = bil; hasil.bilDiabai = salah;
+    hasil.nota = `daripada ${nombor_(bil)} tarikh` + (salah ? `; ${nombor_(salah)} tidak dikenali` : '');
+    return hasil;
+  }
+  if (jenis !== 'nombor') {
+    throw ralatPengguna('ANALITIK_JENIS', `"${FUNGSI_ANALITIK[fungsi]}" hanya untuk kolum nombor${fungsi === 'min' || fungsi === 'max' ? ' atau tarikh' : ''}. Kolum "${kolum}" berjenis ${jenis}. Tukar jenis kolum di Data Import jika perlu.`);
+  }
+  let bil = 0, salah = 0, jum = 0, mn = Infinity, mx = -Infinity;
+  untukSetiap(indeks, (r) => {
+    const t = r[j];
+    if (t.trim() === '') return;
+    const x = keNombor(t);
+    if (Number.isNaN(x)) { salah++; return; }
+    bil++; jum += x;
+    if (x < mn) mn = x;
+    if (x > mx) mx = x;
+  });
+  const nilai = { sum: jum, avg: bil ? jum / bil : NaN, min: bil ? mn : NaN, max: bil ? mx : NaN }[fungsi];
+  hasil.nilai = Number.isFinite(nilai) ? nilai : null;
+  hasil.papar = bil ? formatAngka(nilai, 2) : '-';
+  hasil.bilDigunakan = bil; hasil.bilDiabai = salah;
+  hasil.nota = `daripada ${nombor_(bil)} nilai nombor` + (salah ? `; ${nombor_(salah)} bukan nombor diabaikan` : '') + (asas - bil - salah ? `; ${nombor_(asas - bil - salah)} kosong` : '');
+  return hasil;
+}
+
+/**
+ * Pembina kunci kumpulan bagi satu kolum.
+ * tetapan: { kolum, tempoh: 'hari'|'bulan'|'suku'|'tahun' (tarikh), julat: lebar julat (nombor, pilihan) }
+ * Pulangkan { kunci(r) -> string, susunTetap: true jika susunan semula jadi (masa/julat), banding, isiJurang }
+ */
+function pembinaKunci(tetapan, tempat) {
+  const j = cariKolum(tetapan && tetapan.kolum, tempat);
+  const jenis = semasa.jenis[j];
+  if (jenis === 'tarikh') {
+    const tempoh = ['hari', 'bulan', 'suku', 'tahun'].includes(tetapan.tempoh) ? tetapan.tempoh : 'bulan';
+    const kunci = (r) => {
+      const t = r[j].trim();
+      if (t === '') return LABEL_KOSONG;
+      const b = bahagianTarikh(t);
+      if (!b) return LABEL_TARIKH_SALAH;
+      if (tempoh === 'hari') return `${b.y}-${pad2(b.m)}-${pad2(b.d)}`;
+      if (tempoh === 'bulan') return `${b.y}-${pad2(b.m)}`;
+      if (tempoh === 'suku') return `${b.y}-S${Math.ceil(b.m / 3)}`;
+      return String(b.y);
+    };
+    return { j, jenis, kunci, masa: true, tempoh, label: (k) => labelMasa(k, tempoh), isiJurang: (ks) => isiJurangMasa(ks, tempoh) };
+  }
+  const julat = Number(tetapan.julat);
+  if (jenis === 'nombor' && Number.isFinite(julat) && julat > 0) {
+    const kunci = (r) => {
+      const t = r[j].trim();
+      if (t === '') return LABEL_KOSONG;
+      const x = keNombor(t);
+      if (Number.isNaN(x)) return LABEL_BUKAN_NOMBOR;
+      return String(Math.floor(x / julat + 1e-9) * julat);
+    };
+    const label = (k) => {
+      const a = Number(k);
+      if (Number.isNaN(a) || k === '') return k;
+      return `${formatAngka(a, 4)} hingga < ${formatAngka(a + julat, 4)}`;
+    };
+    return { j, jenis, kunci, julat, label, banding: (a, b) => Number(a) - Number(b) };
+  }
+  return { j, jenis, kunci: (r) => { const v = r[j].trim(); return v === '' ? LABEL_KOSONG : v; }, label: (k) => k };
+}
+
+function labelMasa(k, tempoh) {
+  if (k === LABEL_KOSONG || k === LABEL_TARIKH_SALAH) return k;
+  if (tempoh === 'hari') { const [y, m, d] = k.split('-'); return `${d}/${m}/${y}`; }
+  if (tempoh === 'bulan') { const [y, m] = k.split('-'); return `${NAMA_BULAN[+m - 1]} ${y}`; }
+  if (tempoh === 'suku') { const [y, s] = k.split('-'); return `${s.replace('S', 'Suku ')} ${y}`; }
+  return k;
+}
+
+/** Isi tempoh yang tiada rekod (contoh bulan tanpa data) supaya carta garis tidak mengelirukan. */
+function isiJurangMasa(kunciAda, tempoh) {
+  const sah = kunciAda.filter(k => k !== LABEL_KOSONG && k !== LABEL_TARIKH_SALAH).sort();
+  if (sah.length < 2) return sah;
+  const keNo = (k) => {
+    if (tempoh === 'tahun') return +k;
+    if (tempoh === 'bulan') { const [y, m] = k.split('-'); return +y * 12 + (+m - 1); }
+    if (tempoh === 'suku') { const [y, s] = k.split('-S'); return +y * 4 + (+s - 1); }
+    return Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 864e5;
+  };
+  const dariNo = (n) => {
+    if (tempoh === 'tahun') return String(n);
+    if (tempoh === 'bulan') return `${Math.floor(n / 12)}-${pad2(n % 12 + 1)}`;
+    if (tempoh === 'suku') return `${Math.floor(n / 4)}-S${n % 4 + 1}`;
+    const d = new Date(n * 864e5);
+    return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+  };
+  const a = keNo(sah[0]), b = keNo(sah[sah.length - 1]);
+  if (b - a + 1 > HAD_KUMPULAN) return sah; // terlalu panjang: tidak diisi
+  const keluar = [];
+  for (let n = a; n <= b; n++) keluar.push(dariNo(n));
+  return keluar;
+}
+
+function susunKunci(kira, pk, susun) {
+  const istimewa = (k) => k === LABEL_KOSONG || k === LABEL_TARIKH_SALAH || k === LABEL_BUKAN_NOMBOR;
+  let kunci;
+  if (pk.masa) kunci = pk.isiJurang([...kira.keys()]);
+  else kunci = [...kira.keys()].filter(k => !istimewa(k));
+  if (!pk.masa) {
+    if (susun === 'label') kunci.sort(pk.banding || ((a, b) => pengumpul.compare(a, b)));
+    else if (pk.julat && susun !== 'bil') kunci.sort(pk.banding);
+    else kunci.sort((a, b) => (kira.get(b) - kira.get(a)) || pengumpul.compare(a, b));
+  }
+  // Kumpulan istimewa (kosong / tidak dikenali) sentiasa di hujung
+  for (const k of [LABEL_BUKAN_NOMBOR, LABEL_TARIKH_SALAH, LABEL_KOSONG]) if (kira.has(k)) kunci.push(k);
+  return kunci;
+}
+
+/**
+ * Kumpulan (group by): bilangan rekod bagi setiap nilai/tempoh, dengan pilihan ukuran nombor.
+ * ukuran: { fungsi: 'count'|'sum'|'avg'|'min'|'max', kolum }
+ */
+async function analitikKumpulan({ kumpulan, ukuran = { fungsi: 'count' }, susun = 'bil', had = 20, gunaTapisan = true }, lapor) {
+  perluSetAktif();
+  const pk = pembinaKunci(kumpulan, 'Kumpulkan ikut');
+  const indeks = indeksAnalitik(gunaTapisan);
+  const asas = indeks ? indeks.length : semasa.rows.length;
+  let ju = -1;
+  const fungsiUkuran = ukuran && ukuran.fungsi && ukuran.fungsi !== 'count' ? ukuran.fungsi : 'count';
+  if (fungsiUkuran !== 'count') {
+    if (!['sum', 'avg', 'min', 'max'].includes(fungsiUkuran)) throw ralatPengguna('ANALITIK_UKURAN', 'Ukuran tidak sah.');
+    ju = cariKolum(ukuran.kolum, 'Kolum ukuran');
+    if (semasa.jenis[ju] !== 'nombor') throw ralatPengguna('ANALITIK_JENIS', `Kolum ukuran "${ukuran.kolum}" mesti berjenis nombor.`);
+  }
+  lapor(20, 'Mengira kumpulan...');
+  const kira = new Map();
+  const ukur = new Map(); // kunci -> { bil, jum, mn, mx }
+  untukSetiap(indeks, (r) => {
+    const k = pk.kunci(r);
+    kira.set(k, (kira.get(k) || 0) + 1);
+    if (ju >= 0) {
+      const x = keNombor(r[ju]);
+      if (Number.isNaN(x)) return;
+      let u = ukur.get(k);
+      if (!u) { u = { bil: 0, jum: 0, mn: Infinity, mx: -Infinity }; ukur.set(k, u); }
+      u.bil++; u.jum += x; if (x < u.mn) u.mn = x; if (x > u.mx) u.mx = x;
+    }
+  });
+  lapor(70, 'Menyusun hasil...');
+  const kunci = susunKunci(kira, pk, susun);
+  const nilaiUkur = (u) => {
+    if (!u || !u.bil) return null;
+    return { sum: u.jum, avg: u.jum / u.bil, min: u.mn, max: u.mx }[fungsiUkuran];
+  };
+  const bilKumpulan = kunci.filter(k => (kira.get(k) || 0) > 0).length;
+  const hadSebenar = pk.masa || pk.julat ? HAD_KUMPULAN : Math.max(1, Math.min(Number(had) || 20, HAD_KUMPULAN));
+  const papar = kunci.slice(0, hadSebenar);
+  const baki = kunci.slice(hadSebenar);
+  const baris = papar.map(k => {
+    const bil = kira.get(k) || 0;
+    return { kunci: k, label: pk.label(k), bil, peratus: asas ? (bil / asas) * 100 : 0, nilai: ju >= 0 ? nilaiUkur(ukur.get(k)) : null, istimewa: k === LABEL_KOSONG || k === LABEL_TARIKH_SALAH || k === LABEL_BUKAN_NOMBOR };
+  });
+  let lain = null;
+  if (baki.length) {
+    const u = { bil: 0, jum: 0, mn: Infinity, mx: -Infinity };
+    let bil = 0;
+    for (const k of baki) {
+      bil += kira.get(k) || 0;
+      const x = ukur.get(k);
+      if (x) { u.bil += x.bil; u.jum += x.jum; u.mn = Math.min(u.mn, x.mn); u.mx = Math.max(u.mx, x.mx); }
+    }
+    lain = { label: `Lain-lain (${nombor_(baki.length)} nilai)`, bil, peratus: asas ? (bil / asas) * 100 : 0, nilai: ju >= 0 ? nilaiUkur(u) : null, bilKumpulan: baki.length };
+  }
+  let ukurSemua = null;
+  if (ju >= 0) {
+    const u = { bil: 0, jum: 0, mn: Infinity, mx: -Infinity };
+    for (const x of ukur.values()) { u.bil += x.bil; u.jum += x.jum; u.mn = Math.min(u.mn, x.mn); u.mx = Math.max(u.mx, x.mx); }
+    ukurSemua = nilaiUkur(u);
+  }
+  lapor(100, 'Siap');
+  return {
+    kolum: kumpulan.kolum, jenisKolum: pk.jenis, tempoh: pk.tempoh || null, julat: pk.julat || null, masa: !!pk.masa,
+    ukuran: { fungsi: fungsiUkuran, kolum: ju >= 0 ? ukuran.kolum : null, label: fungsiUkuran === 'count' ? 'Bilangan rekod' : `${FUNGSI_ANALITIK[fungsiUkuran].replace(/ \(.*\)$/, '')} ${ukuran.kolum}` },
+    baris, lain, asas, bilKumpulan, ukurSemua,
+    terpotong: (pk.masa || pk.julat) && kunci.length > HAD_KUMPULAN,
+  };
+}
+
+/**
+ * Jadual silang (cross-tab): bilangan rekod bagi setiap pasangan nilai baris x nilai lajur.
+ * Lajur dihadkan (lebihan digabung sebagai "Lain-lain") supaya carta kekal boleh dibaca.
+ */
+async function analitikSilang({ baris, lajur, hadBaris = 30, hadLajur = 7, gunaTapisan = true }, lapor) {
+  perluSetAktif();
+  const pb = pembinaKunci(baris, 'Baris');
+  const pl = pembinaKunci(lajur, 'Lajur');
+  if (pb.j === pl.j && !(pb.masa && pl.masa)) throw ralatPengguna('ANALITIK_SAMA', 'Pilih dua kolum yang berbeza untuk baris dan lajur.');
+  const indeks = indeksAnalitik(gunaTapisan);
+  const asas = indeks ? indeks.length : semasa.rows.length;
+  lapor(20, 'Mengira jadual silang...');
+  const kiraB = new Map(), kiraL = new Map(), sel = new Map();
+  untukSetiap(indeks, (r) => {
+    const kb = pb.kunci(r), kl = pl.kunci(r);
+    kiraB.set(kb, (kiraB.get(kb) || 0) + 1);
+    kiraL.set(kl, (kiraL.get(kl) || 0) + 1);
+    let m = sel.get(kb);
+    if (!m) { m = new Map(); sel.set(kb, m); }
+    m.set(kl, (m.get(kl) || 0) + 1);
+  });
+  lapor(70, 'Menyusun hasil...');
+  const kunciB = susunKunci(kiraB, pb, pb.masa || pb.julat ? 'label' : 'bil');
+  const kunciL = susunKunci(kiraL, pl, pl.masa || pl.julat ? 'label' : 'bil');
+  const hB = Math.max(1, Math.min(Number(hadBaris) || 30, 200));
+  const hL = Math.max(1, Math.min(Number(hadLajur) || 7, 20));
+  // Lajur: simpan hL yang paling besar (atau ikut masa), selebihnya "Lain-lain"
+  let lajurPapar = kunciL, lajurLain = [];
+  if (kunciL.length > hL) {
+    if (pl.masa || pl.julat) { lajurPapar = kunciL.slice(0, hL); lajurLain = kunciL.slice(hL); }
+    else {
+      const ikutBil = [...kunciL].sort((a, b) => (kiraL.get(b) || 0) - (kiraL.get(a) || 0));
+      const pilih = new Set(ikutBil.slice(0, hL));
+      lajurPapar = kunciL.filter(k => pilih.has(k));
+      lajurLain = kunciL.filter(k => !pilih.has(k));
+    }
+  }
+  let barisPapar = kunciB, barisLain = [];
+  if (kunciB.length > hB) { barisPapar = kunciB.slice(0, hB); barisLain = kunciB.slice(hB); }
+
+  const nilaiSel = (kb, senaraiKl) => { const m = sel.get(kb); if (!m) return 0; let s = 0; for (const k of senaraiKl) s += m.get(k) || 0; return s; };
+  const binaBaris = (kb) => {
+    const isi = lajurPapar.map(kl => (sel.get(kb) && sel.get(kb).get(kl)) || 0);
+    if (lajurLain.length) isi.push(nilaiSel(kb, lajurLain));
+    return isi;
+  };
+  const jadual = barisPapar.map(kb => ({ label: pb.label(kb), isi: binaBaris(kb), jumlah: kiraB.get(kb) || 0 }));
+  if (barisLain.length) {
+    const isi = new Array(lajurPapar.length + (lajurLain.length ? 1 : 0)).fill(0);
+    let jumlah = 0;
+    for (const kb of barisLain) { binaBaris(kb).forEach((v, i) => { isi[i] += v; }); jumlah += kiraB.get(kb) || 0; }
+    jadual.push({ label: `Lain-lain (${nombor_(barisLain.length)} nilai)`, isi, jumlah, lain: true });
+  }
+  const labelLajur = lajurPapar.map(k => pl.label(k));
+  const jumlahLajur = lajurPapar.map(k => kiraL.get(k) || 0);
+  if (lajurLain.length) {
+    labelLajur.push(`Lain-lain (${nombor_(lajurLain.length)} nilai)`);
+    jumlahLajur.push(lajurLain.reduce((s, k) => s + (kiraL.get(k) || 0), 0));
+  }
+  lapor(100, 'Siap');
+  return {
+    kolumBaris: baris.kolum, kolumLajur: lajur.kolum,
+    labelLajur, jumlahLajur, adaLajurLain: lajurLain.length > 0,
+    baris: jadual, jumlah: asas,
+    bilNilaiBaris: kunciB.length, bilNilaiLajur: kunciL.length,
+  };
+}
+
+ARAHAN.analitikKonteks = analitikKonteks;
+ARAHAN.analitikKira = analitikKira;
+ARAHAN.analitikKumpulan = analitikKumpulan;
+ARAHAN.analitikSilang = analitikSilang;
