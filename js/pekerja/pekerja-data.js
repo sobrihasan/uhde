@@ -54,6 +54,19 @@ const ARAHAN = {
   senaraiSetData,
   bukaSetData,
   padamSetData,
+
+  // Fasa 3: Data Explorer
+  explorerHalaman,
+  explorerRekod,
+  ringkasanAktif: async () => {
+    perluSetAktif();
+    return { meta: semasa.meta, ringkasan: ringkasan() };
+  },
+  setAktif: async () => {
+    perluKunci();
+    if (!semasa || !semasa.meta) return null;
+    return { meta: semasa.meta, kolum: semasa.kolum, jenis: semasa.jenis };
+  },
 };
 
 function pelapor(id) {
@@ -834,4 +847,158 @@ async function padamSetData({ id }) {
   await selesaiTx(tx);
   if (semasa && semasa.meta && semasa.meta.id === id) semasa = null;
   return true;
+}
+
+// ======================= FASA 3: DATA EXPLORER =======================
+// Carian, susunan dan pagination. Hanya halaman yang diminta dihantar ke skrin.
+
+const pengumpul = new Intl.Collator('ms', { numeric: true, sensitivity: 'base' });
+let cacheExplorer = null; // { rows, indeksCarian, kunciCarian, indeks, kunciSusun }
+
+function perluSetAktif() {
+  perluKunci();
+  if (!semasa || !semasa.rows || !semasa.meta) throw ralatPengguna('TIADA_SET_AKTIF', 'Tiada set data dibuka. Pilih set data dahulu.');
+}
+
+function cacheSemasa() {
+  if (!cacheExplorer || cacheExplorer.rows !== semasa.rows) {
+    cacheExplorer = { rows: semasa.rows, indeksCarian: null, kunciCarian: null, indeks: null, kunciSusun: null };
+  }
+  return cacheExplorer;
+}
+
+function binaIndeksCarian(rows) {
+  const out = new Array(rows.length);
+  for (let i = 0; i < rows.length; i++) out[i] = rows[i].join('\u0001').toLowerCase();
+  return out;
+}
+
+/** Kunci susunan bagi satu kolum, ikut jenis data. */
+function kunciSusunan(rows, j, jenis) {
+  const n = rows.length;
+  if (jenis === 'nombor') {
+    const k = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = rows[i][j].trim().replace(/,/g, '');
+      const v = t === '' ? NaN : Number(t);
+      k[i] = Number.isFinite(v) ? v : NaN;
+    }
+    return { jenis: 'nombor', k };
+  }
+  if (jenis === 'tarikh') {
+    const k = new Float64Array(n);
+    for (let i = 0; i < n; i++) k[i] = nilaiTarikh(rows[i][j].trim());
+    return { jenis: 'nombor', k };
+  }
+  return { jenis: 'teks', k: rows.map(r => r[j].trim()) };
+}
+
+const BULAN_NOMBOR = { jan: 1, feb: 2, mac: 3, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, ogo: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dis: 12, dec: 12 };
+
+/** Tukar teks tarikh kepada nombor YYYYMMDD.hhmm untuk susunan. NaN jika tidak dikenali. */
+function nilaiTarikh(t) {
+  if (!t) return NaN;
+  let m, y, mo, d;
+  if ((m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(t))) { y = +m[1]; mo = +m[2]; d = +m[3]; return y * 1e4 + mo * 100 + d + (m[4] ? (+m[4] * 60 + +m[5]) / 1e4 : 0); }
+  if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})(?: (\d{1,2}):(\d{2}))?/.exec(t))) {
+    d = +m[1]; mo = +m[2]; y = +m[3];
+    if (m[3].length === 2) y += y <= 30 ? 2000 : 1900;
+    return y * 1e4 + mo * 100 + d + (m[4] ? (+m[4] * 60 + +m[5]) / 1e4 : 0);
+  }
+  if ((m = /^(\d{1,2})[ -]([a-z]{3})[a-z]*[ -,]+(\d{2,4})$/i.exec(t))) {
+    mo = BULAN_NOMBOR[m[2].toLowerCase()];
+    if (!mo) return NaN;
+    d = +m[1]; y = +m[3];
+    if (m[3].length === 2) y += y <= 30 ? 2000 : 1900;
+    return y * 1e4 + mo * 100 + d;
+  }
+  return NaN;
+}
+
+async function explorerHalaman({ carian = '', kolumCarian = -1, susunKolum = -1, susunArah = 'naik', halaman = 1, saizHalaman = 50, kolumDipapar = null }) {
+  perluSetAktif();
+  const c = cacheSemasa();
+  const rows = semasa.rows;
+  const bilKolum = semasa.kolum.length;
+  const istilah = String(carian || '').toLowerCase().split(/\s+/).filter(Boolean);
+  kolumCarian = Number.isInteger(kolumCarian) && kolumCarian >= 0 && kolumCarian < bilKolum ? kolumCarian : -1;
+  susunKolum = Number.isInteger(susunKolum) && susunKolum >= 0 && susunKolum < bilKolum ? susunKolum : -1;
+  const arah = susunArah === 'turun' ? -1 : 1;
+  const kunciCarian = JSON.stringify([istilah, kolumCarian]);
+  const kunciSusun = JSON.stringify([kunciCarian, susunKolum, arah]);
+
+  if (c.kunciSusun !== kunciSusun || !c.indeks) {
+    // 1. Carian
+    let indeks;
+    if (!istilah.length) {
+      indeks = new Int32Array(rows.length);
+      for (let i = 0; i < rows.length; i++) indeks[i] = i;
+    } else {
+      const sepadan = [];
+      if (kolumCarian === -1) {
+        if (!c.indeksCarian) c.indeksCarian = binaIndeksCarian(rows);
+        const ic = c.indeksCarian;
+        outer: for (let i = 0; i < ic.length; i++) {
+          for (const t of istilah) if (!ic[i].includes(t)) continue outer;
+          sepadan.push(i);
+        }
+      } else {
+        outer2: for (let i = 0; i < rows.length; i++) {
+          const v = rows[i][kolumCarian].toLowerCase();
+          for (const t of istilah) if (!v.includes(t)) continue outer2;
+          sepadan.push(i);
+        }
+      }
+      indeks = Int32Array.from(sepadan);
+    }
+    // 2. Susunan (sel kosong sentiasa di bawah)
+    if (susunKolum >= 0) {
+      const { jenis, k } = kunciSusunan(rows, susunKolum, semasa.jenis[susunKolum]);
+      const arr = Array.from(indeks);
+      if (jenis === 'nombor') {
+        arr.sort((a, b) => {
+          const x = k[a], y = k[b], xn = Number.isNaN(x), yn = Number.isNaN(y);
+          if (xn || yn) return xn === yn ? a - b : (xn ? 1 : -1);
+          return x === y ? a - b : (x < y ? -arah : arah);
+        });
+      } else {
+        arr.sort((a, b) => {
+          const x = k[a], y = k[b];
+          if (!x || !y) return (!x && !y) ? a - b : (!x ? 1 : -1);
+          return (pengumpul.compare(x, y) * arah) || (a - b);
+        });
+      }
+      indeks = Int32Array.from(arr);
+    }
+    c.indeks = indeks;
+    c.kunciSusun = kunciSusun;
+  }
+
+  const jumlah = c.indeks.length;
+  const saiz = [25, 50, 100, 200].includes(saizHalaman) ? saizHalaman : 50;
+  const bilHalaman = Math.max(1, Math.ceil(jumlah / saiz));
+  const hal = Math.min(Math.max(1, parseInt(halaman, 10) || 1), bilHalaman);
+  const kol = Array.isArray(kolumDipapar) && kolumDipapar.length
+    ? kolumDipapar.filter(j => Number.isInteger(j) && j >= 0 && j < bilKolum)
+    : semasa.kolum.map((_, j) => j);
+  const baris = [];
+  for (let p = (hal - 1) * saiz; p < Math.min(jumlah, hal * saiz); p++) {
+    const i = c.indeks[p];
+    baris.push({ indeks: i, kedudukan: p, nilai: kol.map(j => rows[i][j]) });
+  }
+  return { jumlah, jumlahAsal: rows.length, halaman: hal, bilHalaman, saizHalaman: saiz, baris };
+}
+
+/** Butiran satu rekod. kedudukan = kedudukan dalam hasil carian semasa (untuk butang sebelum/seterusnya). */
+async function explorerRekod({ kedudukan }) {
+  perluSetAktif();
+  const c = cacheSemasa();
+  if (!c.indeks) throw ralatPengguna('TIADA_HASIL', 'Sila papar jadual dahulu.');
+  const p = Math.min(Math.max(0, parseInt(kedudukan, 10) || 0), c.indeks.length - 1);
+  if (p < 0) throw ralatPengguna('TIADA_HASIL', 'Tiada rekod.');
+  const i = c.indeks[p];
+  return {
+    kedudukan: p, jumlah: c.indeks.length, indeks: i,
+    medan: semasa.kolum.map((nama, j) => ({ nama, jenis: semasa.jenis[j], nilai: semasa.rows[i][j] })),
+  };
 }

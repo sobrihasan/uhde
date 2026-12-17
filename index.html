@@ -68,7 +68,7 @@
         <li><button data-skrin="dashboard"><span class="ikon">&#9638;</span>Dashboard</button></li>
         <li><button data-skrin="import"><span class="ikon">&#8679;</span>Data Import</button></li>
         <li class="nav-tajuk">Analisis</li>
-        <li><button data-skrin="explorer" disabled><span class="ikon">&#9776;</span>Data Explorer<span class="lencana-fasa">Fasa 3</span></button></li>
+        <li><button data-skrin="explorer"><span class="ikon">&#9776;</span>Data Explorer</button></li>
         <li><button data-skrin="filter" disabled><span class="ikon">&#9881;</span>Smart Filter<span class="lencana-fasa">Fasa 4</span></button></li>
         <li><button data-skrin="cleaning" disabled><span class="ikon">&#10003;</span>Data Cleaning<span class="lencana-fasa">Fasa 5</span></button></li>
         <li><button data-skrin="analytics" disabled><span class="ikon">&#9650;</span>Data Analytics<span class="lencana-fasa">Fasa 6</span></button></li>
@@ -80,7 +80,7 @@
       </ul>
       <div class="sidebar-kaki">
         <button class="butang gelap kecil" id="butang-kunci">&#128274; Kunci sekarang</button>
-        <div>Versi 0.2 (Fasa 2)</div>
+        <div>Versi 0.3 (Fasa 3)</div>
         <div>Data diproses dalam browser ini sahaja.</div>
       </div>
     </aside>
@@ -193,6 +193,73 @@
           </div>
         </section>
 
+        <!-- ---------- DATA EXPLORER (Fasa 3) ---------- -->
+        <section id="skrin-explorer" data-skrin-isi="explorer" class="tersembunyi">
+          <div class="kad" id="exp-tiada">
+            <div class="kosong-besar">
+              <div class="ikon-besar">&#9776;</div>
+              <p>Pilih set data untuk diteroka.</p>
+              <div class="baris-borang tengah">
+                <select id="exp-pilih-set-kosong" aria-label="Pilih set data"></select>
+                <button class="butang" id="exp-buka-kosong">Buka</button>
+                <button class="butang kedua" data-pergi="import">Import data baharu</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="exp-utama" class="tersembunyi">
+            <div class="kad kad-alat">
+              <div class="bar-alat">
+                <label class="cari-utama">
+                  <span class="sr">Cari</span>
+                  <input type="search" id="exp-cari" placeholder="Cari dalam semua rekod... (contoh: Alpha DM)" autocomplete="off">
+                </label>
+                <label class="kecil">Cari dalam
+                  <select id="exp-cari-dalam"></select>
+                </label>
+                <label class="kecil">Rekod sehalaman
+                  <select id="exp-saiz">
+                    <option value="25">25</option><option value="50" selected>50</option><option value="100">100</option><option value="200">200</option>
+                  </select>
+                </label>
+                <button class="butang kedua" id="exp-butang-kolum" aria-expanded="false">&#9783; Kolum</button>
+                <button class="butang kedua" id="exp-butang-ringkasan">Ringkasan kolum</button>
+                <label class="kecil kanan-auto">Set data
+                  <select id="exp-pilih-set"></select>
+                </label>
+              </div>
+              <div id="exp-panel-kolum" class="panel-kolum tersembunyi">
+                <div class="kepala-seksyen">
+                  <h3>Pilih dan susun kolum</h3>
+                  <div class="kanan">
+                    <button class="butang kecil kedua" id="exp-kolum-semua">Papar semua</button>
+                    <button class="butang kecil kedua" id="exp-kolum-asal">Susunan asal</button>
+                    <button class="butang kecil" id="exp-kolum-tutup">Selesai</button>
+                  </div>
+                </div>
+                <p class="kecil teks-lembut">Tanda untuk papar, buang tanda untuk sembunyi. Guna anak panah untuk mengubah susunan. Data asal tidak berubah.</p>
+                <ul id="exp-senarai-kolum" class="senarai-kolum"></ul>
+              </div>
+            </div>
+
+            <div class="kad">
+              <div class="info-jadual">
+                <span id="exp-info"></span>
+                <span id="exp-status" class="teks-lembut kecil" aria-live="polite"></span>
+              </div>
+              <div class="bekas-jadual tinggi" id="exp-jadual"></div>
+              <div class="pager" id="exp-pager">
+                <button class="butang kedua kecil" data-hal="pertama" aria-label="Halaman pertama">&laquo;</button>
+                <button class="butang kedua kecil" data-hal="sebelum">&lsaquo; Sebelum</button>
+                <span class="kecil">Halaman <input type="number" id="exp-halaman" min="1" value="1" aria-label="Nombor halaman"> daripada <strong id="exp-bil-halaman">1</strong></span>
+                <button class="butang kedua kecil" data-hal="seterus">Seterusnya &rsaquo;</button>
+                <button class="butang kedua kecil" data-hal="akhir" aria-label="Halaman akhir">&raquo;</button>
+              </div>
+              <p class="kecil teks-lembut">Klik tajuk kolum untuk menyusun (naik, turun, asal). Klik satu baris untuk melihat butiran rekod.</p>
+            </div>
+          </div>
+        </section>
+
         <!-- ---------- TETAPAN ---------- -->
         <section id="skrin-tetapan" data-skrin-isi="tetapan" class="tersembunyi">
           <div class="kad">
@@ -244,6 +311,21 @@
         <button class="butang" value="ok" id="dialog-ok">OK</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog class="dialog lebar" id="dialog-rekod">
+    <div class="dialog-isi">
+      <div class="kepala-seksyen">
+        <h2 id="rekod-tajuk">Butiran rekod</h2>
+        <span class="lencana" id="rekod-kedudukan"></span>
+      </div>
+      <div class="bekas-jadual" id="rekod-isi"></div>
+    </div>
+    <div class="dialog-butang">
+      <button class="butang kedua" id="rekod-sebelum">&lsaquo; Sebelum</button>
+      <button class="butang kedua" id="rekod-seterus">Seterusnya &rsaquo;</button>
+      <button class="butang" id="rekod-tutup">Tutup</button>
+    </div>
   </dialog>
 
   <div class="lapisan-loading tersembunyi" id="loading" role="status" aria-live="polite">

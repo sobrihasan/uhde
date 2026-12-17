@@ -124,7 +124,7 @@ async function simpan() {
     tetap('setDataAktif', meta);
     toast(`Set data "${meta.nama}" disimpan (${nombor(meta.bilRekod)} rekod).`);
     reset();
-    alat.pergiKe('dashboard');
+    alat.pergiKe('explorer');
   } catch (e) {
     ralat(e.message);
   } finally {

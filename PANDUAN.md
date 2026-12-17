@@ -13,6 +13,11 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 - JANGAN letak fail data pesakit sebenar dalam folder ini atau dalam GitHub.
 
 ## Senarai perubahan
+### Versi 0.3 (Fasa 3) - 17/12/2026
+- Modul Data Explorer: jadual semua rekod dengan carian (semua kolum atau satu kolum, beberapa perkataan), susunan ikut jenis data (nombor, tarikh, teks; sel kosong di bawah), pagination 25/50/100/200, pilih/sembunyi/susun kolum, butiran rekod dengan butang sebelum/seterusnya.
+- Selepas simpan set data atau klik Buka di Dashboard, UHDE terus ke Data Explorer.
+- Pilihan kolum diingat sehingga UHDE dikunci. Simpan kekal akan ditambah dalam Fasa 9 (Projek).
+
 ### Versi 0.2 (Fasa 2) - 17/12/2026
 - Teras aplikasi: sidebar, dashboard, kunci kata laluan, penyulitan AES-GCM, kunci automatik 15 minit, padam set data, padam semua data.
 - Modul Data Import: Excel (.xlsx, .xls), CSV (.csv, .txt), JSON (.json), URL dan Google Sheets.

@@ -6,10 +6,12 @@ import * as keselamatan from './teras/keselamatan.js';
 import * as stor from './teras/stor.js';
 import { dapat, tetap, dengar } from './teras/keadaan.js';
 import * as modulImport from './modul/import.js';
+import * as modulExplorer from './modul/explorer.js';
 
 const TAJUK = {
   dashboard: 'Dashboard',
   import: 'Data Import',
+  explorer: 'Data Explorer',
   tetapan: 'Tetapan & Keselamatan',
 };
 
@@ -94,6 +96,7 @@ async function masukAplikasi() {
   keselamatan.mulaKunciAuto();
   stor.mintaStoranKekal();
   modulImport.mula({ pergiKe, kemaskiniDashboard });
+  modulExplorer.mula({ pergiKe, paparRingkasan });
   pergiKe('dashboard');
 }
 
@@ -112,6 +115,7 @@ function pergiKe(skrin) {
   document.getElementById('sidebar').classList.remove('terbuka');
   if (skrin === 'dashboard') kemaskiniDashboard();
   if (skrin === 'tetapan') kemaskiniTetapan();
+  if (skrin === 'explorer') modulExplorer.masuk();
   window.scrollTo(0, 0);
 }
 
@@ -185,8 +189,7 @@ async function bukaSet(s) {
   try {
     const hasil = await stor.bukaSetData(s.id, kemaskiniLoading);
     tetap('setDataAktif', hasil.meta);
-    pergiKe('import');
-    modulImport.paparSetTersimpan(hasil);
+    pergiKe('explorer');
     toast(`Set data "${hasil.meta.nama}" dibuka.`);
   } catch (e) {
     ralat(e.message);
@@ -210,6 +213,12 @@ async function padamSet(s) {
   } catch (e) {
     ralat(e.message);
   }
+}
+
+/** Papar ringkasan kolum set data aktif (skrin Data Import, mod baca sahaja). */
+function paparRingkasan(hasil) {
+  pergiKe('import');
+  modulImport.paparSetTersimpan(hasil);
 }
 
 // ======================= TETAPAN =======================
