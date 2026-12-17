@@ -1,18 +1,18 @@
 // UHDE - app.js
 // Permulaan aplikasi: skrin kunci, navigasi sidebar, dashboard dan tetapan.
 
-import { el, isiSemula, nombor, saizFail, tarikhMasa, toast, ralat, sahkan, tunjukLoading, kemaskiniLoading, tutupLoading } from './teras/mesej.js?v=1.0';
-import * as keselamatan from './teras/keselamatan.js?v=1.0';
-import * as stor from './teras/stor.js?v=1.0';
-import { dapat, tetap, dengar } from './teras/keadaan.js?v=1.0';
-import * as modulImport from './modul/import.js?v=1.0';
-import * as modulExplorer from './modul/explorer.js?v=1.0';
-import * as modulFilter from './modul/filter.js?v=1.0';
-import * as modulCleaning from './modul/cleaning.js?v=1.0';
-import * as modulAnalytics from './modul/analytics.js?v=1.0';
-import * as modulComparison from './modul/comparison.js?v=1.0';
-import * as modulEksport from './modul/eksport.js?v=1.0';
-import * as modulProjek from './modul/projek.js?v=1.0';
+import { el, isiSemula, nombor, saizFail, tarikhMasa, toast, ralat, sahkan, tunjukLoading, kemaskiniLoading, tutupLoading } from './teras/mesej.js?v=1.1';
+import * as keselamatan from './teras/keselamatan.js?v=1.1';
+import * as stor from './teras/stor.js?v=1.1';
+import { dapat, tetap, dengar } from './teras/keadaan.js?v=1.1';
+import * as modulImport from './modul/import.js?v=1.1';
+import * as modulExplorer from './modul/explorer.js?v=1.1';
+import * as modulFilter from './modul/filter.js?v=1.1';
+import * as modulCleaning from './modul/cleaning.js?v=1.1';
+import * as modulAnalytics from './modul/analytics.js?v=1.1';
+import * as modulComparison from './modul/comparison.js?v=1.1';
+import * as modulEksport from './modul/eksport.js?v=1.1';
+import * as modulProjek from './modul/projek.js?v=1.1';
 
 const TAJUK = {
   dashboard: 'Dashboard',

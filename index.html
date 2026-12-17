@@ -10,9 +10,9 @@
   <meta name="referrer" content="no-referrer">
   <title>UHDE - Universal Data Extractor</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/tema.css?v=1.0">
-  <link rel="stylesheet" href="css/susunatur.css?v=1.0">
-  <link rel="stylesheet" href="css/komponen.css?v=1.0">
+  <link rel="stylesheet" href="css/tema.css?v=1.1">
+  <link rel="stylesheet" href="css/susunatur.css?v=1.1">
+  <link rel="stylesheet" href="css/komponen.css?v=1.1">
 </head>
 <body>
 
@@ -80,7 +80,7 @@
       </ul>
       <div class="sidebar-kaki">
         <button class="butang gelap kecil" id="butang-kunci">&#128274; Kunci sekarang</button>
-        <div>Versi 1.0 (Fasa 10)</div>
+        <div>Versi 1.1 (Auto URL)</div>
         <div>Data diproses dalam browser ini sahaja.</div>
       </div>
     </aside>
@@ -132,15 +132,24 @@
             <div data-tab-isi="url" class="tersembunyi">
               <div class="baris-borang">
                 <label class="lebar">Alamat URL (https)
-                  <input type="url" id="input-url" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off">
+                  <input type="url" id="input-url" placeholder="https://... (alamat dashboard, Google Sheets, CSV atau JSON)" autocomplete="off">
                 </label>
-                <button class="butang" id="butang-baca-url">Baca data</button>
+                <button class="butang" id="butang-baca-url">Kesan &amp; baca</button>
               </div>
               <ul class="senarai-amaran">
+                <li class="info"><strong>Baharu:</strong> anda boleh masukkan alamat dashboard atau laman web biasa. UHDE akan membaca kod laman itu (tanpa menjalankannya) dan mengesan sumber datanya, contohnya Google Sheets dan semua tab yang digunakan, CSV atau JSON.</li>
                 <li class="info">Google Sheets hanya boleh dibaca jika dikongsi sebagai <strong>"Anyone with the link"</strong> atau <strong>"Publish to web"</strong>. UHDE tidak akan cuba membuka sheet peribadi.</li>
                 <li>Amaran: sheet yang dikongsi secara terbuka boleh dibaca oleh sesiapa yang ada pautannya. Untuk data yang mengandungi IC atau nama pesakit, lebih selamat muat turun sebagai fail dan import dari komputer.</li>
-                <li class="info">Status: import URL <strong>belum diuji dengan Google Sheets sebenar</strong>. Sila laporkan hasil ujian anda.</li>
+                <li class="info">UHDE tidak menggunakan proxy atau server luar. Jika laman atau sheet itu menyekat akses, sebab sebenar akan dipaparkan dan sekatan itu tidak dipintas.</li>
               </ul>
+              <div id="panel-kesan" class="tersembunyi">
+                <div class="kepala-seksyen">
+                  <h3 id="kesan-tajuk">Sumber data dikesan</h3>
+                  <span class="teks-lembut kecil" id="kesan-info"></span>
+                </div>
+                <div class="bekas-jadual" id="kesan-jadual"></div>
+                <ul class="senarai-amaran" id="kesan-nota"></ul>
+              </div>
             </div>
 
             <div class="baris-borang">
@@ -888,7 +897,7 @@
 
   <div class="bekas-toast" id="bekas-toast" aria-live="polite"></div>
 
-  <script src="lib/chart.umd.min.js?v=1.0"></script>
-  <script type="module" src="js/app.js?v=1.0"></script>
+  <script src="lib/chart.umd.min.js?v=1.1"></script>
+  <script type="module" src="js/app.js?v=1.1"></script>
 </body>
 </html>

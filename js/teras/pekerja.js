@@ -8,7 +8,7 @@ const menunggu = new Map(); // id -> { selesai, gagal, kemajuan }
 
 function mula() {
   if (pekerja) return pekerja;
-  pekerja = new Worker('js/pekerja/pekerja-data.js?v=1.0');
+  pekerja = new Worker('js/pekerja/pekerja-data.js?v=1.1');
   pekerja.onmessage = (e) => {
     const m = e.data || {};
     const tugas = menunggu.get(m.id);

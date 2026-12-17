@@ -8,7 +8,7 @@
 //  - Satu-satunya sambungan rangkaian ialah ke URL yang pengguna taip sendiri.
 'use strict';
 
-importScripts('../../lib/papaparse.min.js?v=1.0');
+importScripts('../../lib/papaparse.min.js?v=1.1');
 
 const VERSI_DATA = 1;
 const ITERASI_PBKDF2 = 600000;
@@ -40,7 +40,7 @@ const ARAHAN = {
   statusKunci: async () => ({ adaKataLaluan: !!(await dbDapat('tetapan', 'kunci')) }),
   sediaKunci,
   bukaKunci,
-  kunci: async () => { kunci = null; mentah = null; semasa = null; perbandingan = null; cacheSetBanding.clear(); return true; },
+  kunci: async () => { kunci = null; mentah = null; semasa = null; perbandingan = null; cacheSetBanding.clear(); cacheCalon.clear(); return true; },
   padamSemua,
 
   bacaFail,
@@ -258,7 +258,7 @@ async function padamSemua() {
     try { (await dbJanji).close(); } catch { /* abaikan */ }
     dbJanji = null;
   }
-  kunci = null; mentah = null; semasa = null; perbandingan = null; cacheSetBanding.clear();
+  kunci = null; mentah = null; semasa = null; perbandingan = null; cacheSetBanding.clear(); cacheCalon.clear();
   await new Promise((selesai, gagal) => {
     const req = indexedDB.deleteDatabase('uhde');
     req.onsuccess = () => selesai();
@@ -435,7 +435,7 @@ function semakKandunganFail(b, format) {
 function muatXlsx() {
   if (self.XLSX) return;
   try {
-    importScripts('../../lib/xlsx.full.min.js?v=1.0');
+    importScripts('../../lib/xlsx.full.min.js?v=1.1');
   } catch {
     throw ralatPengguna('TIADA_LIB_EXCEL', 'Library Excel (lib/xlsx.full.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
   }
@@ -2378,8 +2378,8 @@ const HAD_EXCEL_BARIS = 1048575;
 function muatPdf() {
   if (self.jspdf && self.jspdf.jsPDF) return;
   try {
-    importScripts('../../lib/jspdf.umd.min.js?v=1.0');
-    importScripts('../../lib/jspdf.plugin.autotable.min.js?v=1.0');
+    importScripts('../../lib/jspdf.umd.min.js?v=1.1');
+    importScripts('../../lib/jspdf.plugin.autotable.min.js?v=1.1');
   } catch {
     throw ralatPengguna('TIADA_LIB_PDF', 'Library PDF (lib/jspdf.umd.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
   }
@@ -2833,3 +2833,6 @@ ARAHAN.bacaProjek = bacaProjek;
 ARAHAN.simpanProjek = simpanProjek;
 ARAHAN.padamProjek = padamProjek;
 ARAHAN.tapisanDef = async () => { perluKunci(); return semasa && semasa.tapisan ? semasa.tapisan.def : null; };
+
+// v1.1: Auto URL Data Detection (fail berasingan, berkongsi fungsi pembantu di atas)
+importScripts('pengesan-url.js?v=1.1');

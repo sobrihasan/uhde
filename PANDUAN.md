@@ -16,6 +16,14 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 - Fail yang dieksport (Excel/CSV/PDF) TIDAK disulitkan. Simpan di tempat selamat dan padam apabila tidak diperlukan.
 
 ## Senarai perubahan
+### Versi 1.1 (Auto URL Data Detection) - 17/12/2026
+- Data Import > Dari URL: masukkan alamat dashboard / laman web biasa, tekan "Kesan & baca".
+- UHDE membaca halaman dan fail kod laman itu sebagai teks (tidak dijalankan), mengesan Google Sheets (ID + semua GID tab), Google Apps Script, CSV, JSON dan Excel.
+- Setiap sumber dicuba terus; papar nama sumber, nama tab, bilangan rekod dan kolum, atau sebab sebenar jika gagal.
+- Tiada proxy / server luar digunakan. Sekatan akses (log masuk, sheet peribadi, CORS) tidak dipintas.
+- Diuji: dashboard NHSI Kedah, 2 tab Google Sheets dikesan (104,566 dan 102 rekod) dan berjaya diimport.
+- Fail baharu: js/pekerja/pengesan-url.js. Modul lain tidak diubah.
+
 ### Versi 1.0 (Fasa 10) - 17/12/2026
 - Ujian keselamatan, prestasi dan kestabilan penuh. Laporan dalam dokumen panduan (bahagian Fasa 10).
 - Baiki: fail CSV dengan jenis baris baharu bercampur (\r\n dan \n) boleh menyebabkan dua baris tergabung. Kini diseragamkan.
@@ -90,7 +98,9 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 | CSV (koma, titik koma, UTF-8, Windows-1252) | Diuji (hingga 300,450 rekod data palsu) |
 | JSON (senarai rekod, bersarang) | Diuji (200 rekod data palsu) |
 | Excel .xls (format lama) | Belum diuji |
-| Google Sheets / URL | Belum diuji dengan sumber sebenar |
+| Google Sheets (dikongsi "Anyone with the link") | Diuji (sheet awam dashboard NHSI Kedah, 104,566 rekod) |
+| Auto URL Data Detection (dashboard) | Diuji dengan 1 dashboard sebenar (NHSI Kedah). Dashboard lain mungkin berbeza |
+| Google Sheets peribadi / perlu log masuk | Tidak disokong (sengaja, tidak dipintas) |
 
 ## Library pihak ketiga (dalam folder lib/, tidak diubah)
 - SheetJS Community Edition 0.20.3 (Apache 2.0) - https://sheetjs.com

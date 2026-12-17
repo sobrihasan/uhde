@@ -3,9 +3,9 @@
 // Hasil: rekod sama, rekod berubah (dengan nilai lama dan baharu), hanya dalam A, hanya dalam B (rekod baharu),
 // rekod dengan kunci pendua dan rekod tanpa kunci. Pengiraan sebenar dibuat oleh pekerja data.
 
-import { el, isiSemula, nombor, ralat, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=1.0';
-import { arahan } from '../teras/pekerja.js?v=1.0';
-import * as stor from '../teras/stor.js?v=1.0';
+import { el, isiSemula, nombor, ralat, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=1.1';
+import { arahan } from '../teras/pekerja.js?v=1.1';
+import * as stor from '../teras/stor.js?v=1.1';
 
 const $ = (id) => document.getElementById(id);
 const LABEL_JENIS = { teks: 'teks', nombor: 'nombor', tarikh: 'tarikh', ic: 'No KP', kategori: 'kategori', kosong: 'kosong' };

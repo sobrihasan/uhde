@@ -2,9 +2,9 @@
 // Modul Data Import: pilih fail atau URL, baca struktur data,
 // papar ringkasan, jenis kolum, amaran dan preview, kemudian simpan.
 
-import { el, isiSemula, nombor, saizFail, toast, ralat, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=1.0';
-import { arahan } from '../teras/pekerja.js?v=1.0';
-import { tetap } from '../teras/keadaan.js?v=1.0';
+import { el, isiSemula, nombor, saizFail, toast, ralat, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=1.1';
+import { arahan } from '../teras/pekerja.js?v=1.1';
+import { tetap } from '../teras/keadaan.js?v=1.1';
 
 export const LABEL_JENIS = {
   teks: 'Teks',
@@ -112,7 +112,54 @@ async function bacaUrl() {
   try { u = new URL(url); } catch { ralat('Alamat URL tidak sah. Pastikan ia bermula dengan https://'); return; }
   if (u.protocol !== 'https:') { ralat('Hanya alamat https:// dibenarkan untuk keselamatan.'); return; }
   document.getElementById('input-nama-set').value = '';
-  await jalan('Memuat turun data dari URL...', () => arahan('bacaUrl', { url, barisHeader: barisHeader() }, kemaskiniLoading));
+  document.getElementById('panel-kesan').classList.add('tersembunyi');
+  tunjukLoading('Membaca alamat dan mengesan sumber data...', true);
+  let h;
+  try {
+    h = await arahan('kesanUrl', { url, barisHeader: barisHeader() }, kemaskiniLoading);
+  } catch (e) {
+    ralat(e.message);
+    return;
+  } finally {
+    tutupLoading();
+  }
+  if (h.terus) { modPaparan = 'baharu'; papar(h.terus); return; }
+  paparKesan(h);
+}
+
+// ---------------- v1.1: Auto URL Data Detection ----------------
+
+/** Papar senarai sumber data yang dikesan daripada dashboard / laman web. */
+function paparKesan(h) {
+  const panel = document.getElementById('panel-kesan');
+  panel.classList.remove('tersembunyi');
+  document.getElementById('panel-hasil').classList.add('tersembunyi');
+  const boleh = h.calon.filter(c => c.ok).length;
+  document.getElementById('kesan-tajuk').textContent = `Sumber data dikesan: ${h.halaman.tajuk}`;
+  document.getElementById('kesan-info').textContent =
+    `${h.calon.length} sumber dijumpai, ${boleh} boleh dibaca. Diimbas: halaman utama` +
+    (h.imbasan.bilSkrip ? ` dan ${h.imbasan.bilSkrip} fail kod` : '') +
+    (h.imbasan.diabaikan ? ` (${h.imbasan.diabaikan} library umum diabaikan)` : '') + '.';
+  const baris = h.calon.map(c => el('tr', {},
+    el('td', { kelas: 'bungkus' }, el('strong', {}, c.namaSumber || c.jenis), el('div', { kelas: 'teks-lembut kecil' }, c.jenis + ' \u00b7 ' + c.cara)),
+    el('td', {}, c.namaTab || '-'),
+    el('td', { kelas: 'nombor' }, c.ok ? (c.bilRekod >= 0 ? nombor(c.bilRekod) : 'Excel') : '-'),
+    el('td', { kelas: 'nombor' }, c.ok && c.bilKolum >= 0 ? nombor(c.bilKolum) : '-'),
+    el('td', { kelas: 'bungkus' }, c.ok
+      ? [el('span', { kelas: 'lencana hijau' }, 'Boleh dibaca'), c.kolum && c.kolum.length ? el('div', { kelas: 'teks-lembut kecil' }, 'Kolum: ' + c.kolum.slice(0, 6).join(', ') + (c.bilKolum > 6 ? ', ...' : '')) : null, c.nota ? el('div', { kelas: 'teks-lembut kecil' }, c.nota) : null]
+      : [el('span', { kelas: 'lencana merah' }, 'Tidak dapat dibaca'), el('div', { kelas: 'kecil' }, c.sebab || '')]),
+    el('td', {}, c.ok ? el('button', { kelas: 'butang kecil', onclick: () => previewCalon(c) }, 'Preview & import') : null)));
+  isiSemula(document.getElementById('kesan-jadual'), h.calon.length
+    ? el('table', { kelas: 'jadual' },
+      el('thead', {}, el('tr', {}, el('th', {}, 'Sumber'), el('th', {}, 'Tab'), el('th', {}, 'Rekod'), el('th', {}, 'Kolum'), el('th', {}, 'Status'), el('th', {}, ''))),
+      el('tbody', {}, baris))
+    : el('p', { kelas: 'teks-lembut' }, 'Tiada sumber data dijumpai.'));
+  isiSemula(document.getElementById('kesan-nota'), (h.nota || []).map(n => el('li', { kelas: 'info' }, n)));
+}
+
+async function previewCalon(c) {
+  document.getElementById('input-nama-set').value = [c.namaSumber, c.namaTab && c.namaTab !== '-' ? c.namaTab : null].filter(Boolean).join(' - ').slice(0, 80);
+  await jalan(`Menyediakan preview ${c.namaTab || ''}...`, () => arahan('importCalon', { id: c.id, barisHeader: barisHeader() }, kemaskiniLoading));
 }
 
 async function simpan() {

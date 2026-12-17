@@ -4,13 +4,13 @@
 // kad ringkasan (Analytics) dan tetapan perbandingan (Comparison). Disimpan disulitkan oleh pekerja data.
 // Memadam projek tidak memadam set data.
 
-import { el, isiSemula, nombor, tarikhMasa, ralat, toast, sahkan, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=1.0';
-import { arahan } from '../teras/pekerja.js?v=1.0';
-import { dapat, tetap } from '../teras/keadaan.js?v=1.0';
-import * as stor from '../teras/stor.js?v=1.0';
-import * as explorer from './explorer.js?v=1.0';
-import * as analytics from './analytics.js?v=1.0';
-import * as comparison from './comparison.js?v=1.0';
+import { el, isiSemula, nombor, tarikhMasa, ralat, toast, sahkan, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=1.1';
+import { arahan } from '../teras/pekerja.js?v=1.1';
+import { dapat, tetap } from '../teras/keadaan.js?v=1.1';
+import * as stor from '../teras/stor.js?v=1.1';
+import * as explorer from './explorer.js?v=1.1';
+import * as analytics from './analytics.js?v=1.1';
+import * as comparison from './comparison.js?v=1.1';
 
 const $ = (id) => document.getElementById(id);
 let alat = { pergiKe: () => {} };
