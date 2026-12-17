@@ -3,9 +3,9 @@
 // Hasil: rekod sama, rekod berubah (dengan nilai lama dan baharu), hanya dalam A, hanya dalam B (rekod baharu),
 // rekod dengan kunci pendua dan rekod tanpa kunci. Pengiraan sebenar dibuat oleh pekerja data.
 
-import { el, isiSemula, nombor, ralat, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.8';
-import { arahan } from '../teras/pekerja.js?v=0.8';
-import * as stor from '../teras/stor.js?v=0.8';
+import { el, isiSemula, nombor, ralat, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.9';
+import { arahan } from '../teras/pekerja.js?v=0.9';
+import * as stor from '../teras/stor.js?v=0.9';
 
 const $ = (id) => document.getElementById(id);
 const LABEL_JENIS = { teks: 'teks', nombor: 'nombor', tarikh: 'tarikh', ic: 'No KP', kategori: 'kategori', kosong: 'kosong' };
@@ -41,6 +41,11 @@ let senaraiSet = [];
 let infoKolum = null;   // hasil bandingKolum
 let ringkasan = null;   // hasil bandingJalan
 const paparan = { kategori: 'berubah', halaman: 1, bilHalaman: 1, kolum: '' };
+let tetapanTerakhir = null;    // tetapan perbandingan terakhir (Fasa 9: disimpan dalam Projek)
+let tetapanMenunggu = null;    // tetapan daripada projek, digunakan semasa memilih set dan kolum
+
+export function dapatKeadaan() { return tetapanTerakhir ? { ...tetapanTerakhir } : null; }
+export function tetapKeadaan(t) { tetapanMenunggu = t || null; tetapanTerakhir = t || null; }
 
 // ======================= MULA & MASUK =======================
 
@@ -69,14 +74,16 @@ export function mula() {
 
 export async function masuk() {
   try { senaraiSet = await stor.senaraiSetData(); } catch (e) { ralat(e.message); senaraiSet = []; }
-  const pilihA = $('cp-set-a').value, pilihB = $('cp-set-b').value;
+  let pilihA = $('cp-set-a').value, pilihB = $('cp-set-b').value;
   const pilihan = (pilih) => senaraiSet.map(s => el('option', { value: s.id, selected: s.id === pilih }, `${s.nama} (${nombor(s.bilRekod)} rekod)`));
   // Lalai: A = set kedua terbaru (lebih lama), B = set terbaru
   const lalaiB = senaraiSet[0]?.id, lalaiA = senaraiSet[1]?.id;
   const ada = (id) => senaraiSet.some(s => s.id === id);
-  const kekal = ada(pilihA) && ada(pilihB) && pilihA !== pilihB;
-  isiSemula($('cp-set-a'), pilihan(kekal ? pilihA : lalaiA));
-  isiSemula($('cp-set-b'), pilihan(kekal ? pilihB : lalaiB));
+  const tm = tetapanMenunggu && ada(tetapanMenunggu.idA) && ada(tetapanMenunggu.idB) ? tetapanMenunggu : null;
+  const kekal = !tm && ada(pilihA) && ada(pilihB) && pilihA !== pilihB;
+  if (tm) { pilihA = tm.idA; pilihB = tm.idB; }
+  isiSemula($('cp-set-a'), pilihan(kekal || tm ? pilihA : lalaiA));
+  isiSemula($('cp-set-b'), pilihan(kekal || tm ? pilihB : lalaiB));
   const cukup = senaraiSet.length >= 2;
   $('cp-tiada-set').classList.toggle('tersembunyi', cukup);
   $('cp-semak').disabled = !cukup;
@@ -134,6 +141,18 @@ function paparTetapan() {
     el('input', { type: 'checkbox', value: c.nama, checked: !kunci.has(c.nama) && !/^(bil|no\.?|bil\.?|#)$/i.test(c.nama.trim()) }),
     el('span', {}, c.nama))));
   segerakKunci();
+  // Tetapan daripada projek: tanda semula kunci, kolum dan pilihan
+  const tm = tetapanMenunggu;
+  if (tm && tm.idA === k.a.meta.id && tm.idB === k.b.meta.id) {
+    const kunciTm = new Set(tm.kunci || []), bandingTm = new Set(tm.kolumBanding || []);
+    for (const i of $('cp-kunci').querySelectorAll('input')) i.checked = kunciTm.has(i.value);
+    segerakKunci();
+    for (const i of $('cp-banding').querySelectorAll('input')) if (!i.disabled) i.checked = bandingTm.has(i.value);
+    $('cp-abai-sengkang').checked = tm.abaikanSengkangIc !== false;
+    $('cp-abai-format').checked = tm.abaikanFormat !== false;
+    $('cp-abai-huruf').checked = !!tm.abaikanHuruf;
+    tetapanMenunggu = null;
+  }
   $('cp-kad-tetapan').classList.remove('tersembunyi');
   $('cp-kad-tetapan').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -162,12 +181,14 @@ async function jalan() {
   const kolumBanding = ditanda('cp-banding');
   tunjukLoading('Membandingkan dua set data...', true);
   try {
-    ringkasan = await arahan('bandingJalan', {
+    const tetapan = {
       idA: infoKolum.a.meta.id, idB: infoKolum.b.meta.id, kunci, kolumBanding,
       abaikanSengkangIc: $('cp-abai-sengkang').checked,
       abaikanFormat: $('cp-abai-format').checked,
       abaikanHuruf: $('cp-abai-huruf').checked,
-    }, kemaskiniLoading);
+    };
+    ringkasan = await arahan('bandingJalan', tetapan, kemaskiniLoading);
+    tetapanTerakhir = tetapan;
   } catch (e) {
     ralat(e.message);
     return;

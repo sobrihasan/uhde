@@ -3,11 +3,11 @@
 // laporan statistik (Excel/PDF) dan hasil perbandingan (Excel/CSV/PDF).
 // Fail dibina oleh pekerja data dalam browser; tiada data dihantar ke server.
 
-import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.8';
-import { arahan } from '../teras/pekerja.js?v=0.8';
-import { tetap } from '../teras/keadaan.js?v=0.8';
-import * as stor from '../teras/stor.js?v=0.8';
-import { keadaanLaporan } from './analytics.js?v=0.8';
+import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.9';
+import { arahan } from '../teras/pekerja.js?v=0.9';
+import { tetap } from '../teras/keadaan.js?v=0.9';
+import * as stor from '../teras/stor.js?v=0.9';
+import { keadaanLaporan } from './analytics.js?v=0.9';
 
 const $ = (id) => document.getElementById(id);
 const LABEL_JENIS = { teks: 'teks', nombor: 'nombor', tarikh: 'tarikh', ic: 'No KP', kategori: 'kategori', kosong: 'kosong' };

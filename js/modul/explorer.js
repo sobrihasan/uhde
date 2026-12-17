@@ -3,16 +3,18 @@
 // pilih/sembunyi/susun kolum dan butiran rekod.
 // Semua carian dan susunan dibuat oleh pekerja data. Skrin hanya menerima satu halaman.
 
-import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.8';
-import { arahan } from '../teras/pekerja.js?v=0.8';
-import { tetap } from '../teras/keadaan.js?v=0.8';
-import * as stor from '../teras/stor.js?v=0.8';
+import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.9';
+import { arahan } from '../teras/pekerja.js?v=0.9';
+import { tetap } from '../teras/keadaan.js?v=0.9';
+import * as stor from '../teras/stor.js?v=0.9';
 
 const LABEL_JENIS = { teks: 'Teks', nombor: 'Nombor', tarikh: 'Tarikh', ic: 'No. IC', kategori: 'Kategori', kosong: 'Kosong' };
 
 let alat = { pergiKe: () => {}, paparRingkasan: () => {} };
 let set = null;          // { meta, kolum, jenis }
 const pilihan = new Map(); // id set data -> pilihan paparan (diingat selagi UHDE tidak dikunci)
+const kolumPilihan = new Map(); // id set data -> nama kolum (untuk menyimpan pilihan ikut nama dalam Projek)
+const menunggu = new Map(); // id set data -> pilihan daripada projek, digunakan apabila set data dibuka
 let permintaanTerkini = 0;
 let hasilTerkini = null;
 let pemasaCari = null;
@@ -20,6 +22,35 @@ let kedudukanRekod = 0;
 
 function p() {
   return pilihan.get(set.meta.id);
+}
+
+// ---------- Fasa 9: simpan & pulihkan pilihan kolum melalui Projek (ikut NAMA kolum, bukan nombor) ----------
+export function dapatKeadaan(id) {
+  const pp = pilihan.get(id), kolum = kolumPilihan.get(id);
+  if (!pp || !kolum) return menunggu.get(id) || null;
+  return {
+    saizHalaman: pp.saizHalaman,
+    susunan: pp.susunan.map(j => kolum[j]),
+    tersembunyi: [...pp.tersembunyi].map(j => kolum[j]),
+    susunKolum: pp.susunKolum >= 0 ? kolum[pp.susunKolum] : null,
+    susunArah: pp.susunArah,
+  };
+}
+
+export function tetapKeadaan(id, k) {
+  pilihan.delete(id);
+  if (k) menunggu.set(id, k); else menunggu.delete(id);
+}
+
+function dariSimpanan(k) {
+  const asal = pilihanAsal();
+  const indeks = new Map(set.kolum.map((n, j) => [n, j]));
+  const susunan = (k.susunan || []).map(n => indeks.get(n)).filter(j => j !== undefined);
+  for (let j = 0; j < set.kolum.length; j++) if (!susunan.includes(j)) susunan.push(j); // kolum baharu di hujung
+  const tersembunyi = new Set((k.tersembunyi || []).map(n => indeks.get(n)).filter(j => j !== undefined));
+  if (tersembunyi.size >= set.kolum.length) tersembunyi.clear();
+  const sk = k.susunKolum != null && indeks.has(k.susunKolum) ? indeks.get(k.susunKolum) : -1;
+  return { ...asal, saizHalaman: [25, 50, 100, 200].includes(k.saizHalaman) ? k.saizHalaman : asal.saizHalaman, susunan, tersembunyi, susunKolum: sk, susunArah: k.susunArah === 'turun' ? 'turun' : 'naik' };
 }
 
 function pilihanAsal() {
@@ -132,7 +163,9 @@ function isiPilihanSet(senarai, idAktif) {
 
 function sediaSet(aktif) {
   set = aktif;
-  if (!pilihan.has(set.meta.id)) pilihan.set(set.meta.id, pilihanAsal());
+  if (!pilihan.has(set.meta.id)) pilihan.set(set.meta.id, menunggu.has(set.meta.id) ? dariSimpanan(menunggu.get(set.meta.id)) : pilihanAsal());
+  menunggu.delete(set.meta.id);
+  kolumPilihan.set(set.meta.id, set.kolum);
   document.getElementById('exp-tiada').classList.add('tersembunyi');
   document.getElementById('exp-utama').classList.remove('tersembunyi');
   document.getElementById('exp-cari').value = p().carian;

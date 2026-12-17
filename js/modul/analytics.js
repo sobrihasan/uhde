@@ -5,11 +5,11 @@
 // dan atas rekod tapisan aktif jika pengguna memilihnya.
 // Carta dilukis dengan Chart.js (lib/chart.umd.min.js), tanpa sambungan internet.
 
-import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.8';
-import { arahan } from '../teras/pekerja.js?v=0.8';
-import { tetap } from '../teras/keadaan.js?v=0.8';
-import * as stor from '../teras/stor.js?v=0.8';
-import { LABEL_OP, OP_IKUT_JENIS } from './filter.js?v=0.8';
+import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.9';
+import { arahan } from '../teras/pekerja.js?v=0.9';
+import { tetap } from '../teras/keadaan.js?v=0.9';
+import * as stor from '../teras/stor.js?v=0.9';
+import { LABEL_OP, OP_IKUT_JENIS } from './filter.js?v=0.9';
 
 // Warna carta: urutan tetap (siri ke-n sentiasa warna ke-n). Lebihan digabung sebagai "Lain-lain" (kelabu).
 const WARNA = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
@@ -639,6 +639,18 @@ function lukis(nama, kanvas, config) {
 function musnahCarta(nama) {
   if (carta[nama]) { carta[nama].destroy(); carta[nama] = null; }
   imejCarta[nama] = null;
+}
+
+/** Fasa 9: keadaan Analytics untuk disimpan dalam Projek (kad ringkasan dan pilihan tapisan). */
+export function dapatKeadaan(id) {
+  const x = keadaanSet.get(id);
+  return x ? { gunaTapisan: x.gunaTapisan, kad: x.kad.map(sp => ({ ...sp })) } : null;
+}
+
+export function tetapKeadaan(id, x) {
+  if (!x) { keadaanSet.delete(id); return; }
+  keadaanSet.set(id, { gunaTapisan: x.gunaTapisan !== false, kad: Array.isArray(x.kad) ? x.kad : [], syarat: [] });
+  if (set && set.meta.id === id) set = null; // paksa skrin dibina semula apabila dibuka
 }
 
 /** Untuk Data Export: hasil Analytics yang terakhir dipaparkan bagi set data aktif. */

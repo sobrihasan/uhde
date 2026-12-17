@@ -2,9 +2,9 @@
 // Modul Data Import: pilih fail atau URL, baca struktur data,
 // papar ringkasan, jenis kolum, amaran dan preview, kemudian simpan.
 
-import { el, isiSemula, nombor, saizFail, toast, ralat, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.8';
-import { arahan } from '../teras/pekerja.js?v=0.8';
-import { tetap } from '../teras/keadaan.js?v=0.8';
+import { el, isiSemula, nombor, saizFail, toast, ralat, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.9';
+import { arahan } from '../teras/pekerja.js?v=0.9';
+import { tetap } from '../teras/keadaan.js?v=0.9';
 
 export const LABEL_JENIS = {
   teks: 'Teks',

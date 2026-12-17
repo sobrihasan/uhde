@@ -8,7 +8,7 @@
 //  - Satu-satunya sambungan rangkaian ialah ke URL yang pengguna taip sendiri.
 'use strict';
 
-importScripts('../../lib/papaparse.min.js?v=0.8');
+importScripts('../../lib/papaparse.min.js?v=0.9');
 
 const VERSI_DATA = 1;
 const ITERASI_PBKDF2 = 600000;
@@ -379,7 +379,7 @@ async function prosesBuffer(buf, format, sumber, barisHeader, lapor) {
 function muatXlsx() {
   if (self.XLSX) return;
   try {
-    importScripts('../../lib/xlsx.full.min.js?v=0.8');
+    importScripts('../../lib/xlsx.full.min.js?v=0.9');
   } catch {
     throw ralatPengguna('TIADA_LIB_EXCEL', 'Library Excel (lib/xlsx.full.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
   }
@@ -2319,8 +2319,8 @@ const HAD_EXCEL_BARIS = 1048575;
 function muatPdf() {
   if (self.jspdf && self.jspdf.jsPDF) return;
   try {
-    importScripts('../../lib/jspdf.umd.min.js?v=0.8');
-    importScripts('../../lib/jspdf.plugin.autotable.min.js?v=0.8');
+    importScripts('../../lib/jspdf.umd.min.js?v=0.9');
+    importScripts('../../lib/jspdf.plugin.autotable.min.js?v=0.9');
   } catch {
     throw ralatPengguna('TIADA_LIB_PDF', 'Library PDF (lib/jspdf.umd.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
   }
@@ -2693,3 +2693,84 @@ ARAHAN.eksportKonteks = async () => {
     banding: perbandingan ? ringkasanBanding() : null,
   };
 };
+
+// ======================= FASA 9: PENGURUSAN PROJEK =======================
+// Projek = nama + senarai set data + keadaan kerja (pilihan kolum, tapisan aktif, kad Analytics,
+// tetapan perbandingan). Disimpan disulitkan dalam stor 'tetapan' dengan kunci 'projek:<id>'.
+// Memadam projek TIDAK memadam set data.
+
+const AWALAN_PROJEK = 'projek:';
+const HAD_SAIZ_PROJEK = 2 * 1024 * 1024;
+
+async function senaraiProjek() {
+  perluKunci();
+  const semua = await dbSemua('tetapan');
+  const hasil = [];
+  for (const r of semua) {
+    if (typeof r.id !== 'string' || !r.id.startsWith(AWALAN_PROJEK)) continue;
+    try {
+      const p = await nyahsulitJson(r);
+      hasil.push({ id: p.id, nama: p.nama, keterangan: p.keterangan || '', setData: p.setData || [], setUtama: p.setUtama || null, dicipta: p.dicipta, dikemaskini: p.dikemaskini });
+    } catch { /* rekod yang tidak boleh dibuka diabaikan */ }
+  }
+  hasil.sort((a, b) => String(b.dikemaskini).localeCompare(String(a.dikemaskini)));
+  return hasil;
+}
+
+async function bacaProjek({ id }) {
+  perluKunci();
+  const r = await dbDapat('tetapan', AWALAN_PROJEK + id);
+  if (!r) throw ralatPengguna('TIADA_PROJEK', 'Projek tidak dijumpai. Mungkin telah dipadam.');
+  return nyahsulitJson(r);
+}
+
+async function simpanProjek({ projek }) {
+  perluKunci();
+  if (!projek || typeof projek !== 'object') throw ralatPengguna('PROJEK_TIDAK_SAH', 'Maklumat projek tidak sah.');
+  const nama = String(projek.nama || '').trim().slice(0, 80);
+  if (!nama) throw ralatPengguna('PROJEK_NAMA', 'Sila beri nama projek.');
+  const setData = Array.isArray(projek.setData) ? [...new Set(projek.setData.map(String))] : [];
+  if (!setData.length) throw ralatPengguna('PROJEK_SET', 'Pilih sekurang-kurangnya satu set data untuk projek ini.');
+  // Nama projek mesti unik (supaya mudah dikenal pasti)
+  const sedia = await senaraiProjek();
+  if (sedia.some(p => p.id !== projek.id && p.nama.toLowerCase() === nama.toLowerCase())) {
+    throw ralatPengguna('PROJEK_NAMA_SAMA', `Projek bernama "${nama}" sudah wujud. Pilih nama lain.`);
+  }
+  let lama = null;
+  if (projek.id) { try { lama = await bacaProjek({ id: projek.id }); } catch { lama = null; } }
+  const id = projek.id && lama ? projek.id : crypto.randomUUID();
+  const kini = new Date().toISOString();
+  const keadaan = {};
+  for (const idSet of setData) if (projek.keadaan && projek.keadaan[idSet]) keadaan[idSet] = projek.keadaan[idSet];
+  const rekod = {
+    id, nama,
+    keterangan: String(projek.keterangan || '').trim().slice(0, 500),
+    setData,
+    setUtama: setData.includes(projek.setUtama) ? projek.setUtama : setData[0],
+    keadaan,
+    banding: projek.banding || null,
+    dicipta: lama ? lama.dicipta : kini,
+    dikemaskini: kini,
+    versi: 1,
+  };
+  const json = JSON.stringify(rekod);
+  if (json.length > HAD_SAIZ_PROJEK) throw ralatPengguna('PROJEK_BESAR', 'Maklumat projek terlalu besar untuk disimpan.');
+  const s = await sulit(pengekod.encode(json));
+  await dbSimpan('tetapan', { id: AWALAN_PROJEK + id, iv: s.iv, data: s.data });
+  return rekod;
+}
+
+async function padamProjek({ id }) {
+  perluKunci();
+  const db = await bukaDB();
+  const tx = db.transaction(['tetapan'], 'readwrite');
+  tx.objectStore('tetapan').delete(AWALAN_PROJEK + id);
+  await selesaiTx(tx);
+  return true;
+}
+
+ARAHAN.senaraiProjek = senaraiProjek;
+ARAHAN.bacaProjek = bacaProjek;
+ARAHAN.simpanProjek = simpanProjek;
+ARAHAN.padamProjek = padamProjek;
+ARAHAN.tapisanDef = async () => { perluKunci(); return semasa && semasa.tapisan ? semasa.tapisan.def : null; };

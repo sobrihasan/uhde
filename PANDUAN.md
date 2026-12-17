@@ -13,6 +13,15 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 - JANGAN letak fail data pesakit sebenar dalam folder ini atau dalam GitHub.
 
 ## Senarai perubahan
+### Versi 0.9 (Fasa 9) - 17/12/2026
+- Skrin baharu "Projek": simpan kerja dengan nama dan keterangan, buka semula, namakan semula, padam.
+- Satu projek boleh ada beberapa set data. Butang "Jadikan aktif" untuk bertukar set dalam projek.
+- Yang disimpan: pilihan kolum Data Explorer (kolum tersembunyi, susunan, saiz halaman), tapisan aktif, kad ringkasan Analytics, tetapan Comparison.
+- Semua tetapan projek disimpan tersulit (sama seperti data).
+- Perubahan hanya disimpan apabila butang "Simpan perubahan projek" ditekan.
+- Padam projek TIDAK memadam set data. Set data dipadam di Dashboard atau Tetapan.
+- Nama projek mesti unik (huruf besar/kecil dikira sama).
+
 ### Versi 0.8 (Fasa 8) - 17/12/2026
 - Modul Data Export: muat turun data (semua rekod atau rekod tapisan aktif, kolum terpilih) ke Excel (.xlsx), CSV atau PDF.
 - Excel: No KP dan teks kekal sebagai teks (sifar di hadapan tidak hilang); kolum nombor ditulis sebagai nombor; helaian "Maklumat" merekod sumber, tapisan dan tarikh.

@@ -1,17 +1,18 @@
 // UHDE - app.js
 // Permulaan aplikasi: skrin kunci, navigasi sidebar, dashboard dan tetapan.
 
-import { el, isiSemula, nombor, saizFail, tarikhMasa, toast, ralat, sahkan, tunjukLoading, kemaskiniLoading, tutupLoading } from './teras/mesej.js?v=0.8';
-import * as keselamatan from './teras/keselamatan.js?v=0.8';
-import * as stor from './teras/stor.js?v=0.8';
-import { dapat, tetap, dengar } from './teras/keadaan.js?v=0.8';
-import * as modulImport from './modul/import.js?v=0.8';
-import * as modulExplorer from './modul/explorer.js?v=0.8';
-import * as modulFilter from './modul/filter.js?v=0.8';
-import * as modulCleaning from './modul/cleaning.js?v=0.8';
-import * as modulAnalytics from './modul/analytics.js?v=0.8';
-import * as modulComparison from './modul/comparison.js?v=0.8';
-import * as modulEksport from './modul/eksport.js?v=0.8';
+import { el, isiSemula, nombor, saizFail, tarikhMasa, toast, ralat, sahkan, tunjukLoading, kemaskiniLoading, tutupLoading } from './teras/mesej.js?v=0.9';
+import * as keselamatan from './teras/keselamatan.js?v=0.9';
+import * as stor from './teras/stor.js?v=0.9';
+import { dapat, tetap, dengar } from './teras/keadaan.js?v=0.9';
+import * as modulImport from './modul/import.js?v=0.9';
+import * as modulExplorer from './modul/explorer.js?v=0.9';
+import * as modulFilter from './modul/filter.js?v=0.9';
+import * as modulCleaning from './modul/cleaning.js?v=0.9';
+import * as modulAnalytics from './modul/analytics.js?v=0.9';
+import * as modulComparison from './modul/comparison.js?v=0.9';
+import * as modulEksport from './modul/eksport.js?v=0.9';
+import * as modulProjek from './modul/projek.js?v=0.9';
 
 const TAJUK = {
   dashboard: 'Dashboard',
@@ -22,6 +23,7 @@ const TAJUK = {
   analytics: 'Data Analytics',
   comparison: 'Data Comparison',
   export: 'Data Export',
+  projek: 'Projek',
   tetapan: 'Tetapan & Keselamatan',
 };
 
@@ -112,6 +114,7 @@ async function masukAplikasi() {
   modulAnalytics.mula();
   modulComparison.mula();
   modulEksport.mula();
+  modulProjek.mula({ pergiKe });
   pergiKe('dashboard');
 }
 
@@ -136,6 +139,7 @@ function pergiKe(skrin) {
   if (skrin === 'analytics') modulAnalytics.masuk();
   if (skrin === 'comparison') modulComparison.masuk();
   if (skrin === 'export') modulEksport.masuk();
+  if (skrin === 'projek') modulProjek.masuk();
   window.scrollTo(0, 0);
 }
 
@@ -155,11 +159,13 @@ function sediaNavigasi() {
   document.getElementById('butang-kunci-2').addEventListener('click', () => keselamatan.kunciSekarang());
   document.getElementById('butang-padam-semua').addEventListener('click', padamSemuaDenganPengesahan);
 
-  dengar((kunci, nilai) => {
-    if (kunci !== 'setDataAktif') return;
+  dengar((kunci) => {
+    if (kunci !== 'setDataAktif' && kunci !== 'projekAktif') return;
+    const nilai = dapat('setDataAktif'), projek = dapat('projekAktif');
     const kotak = document.getElementById('set-aktif');
-    if (!nilai) isiSemula(kotak, 'Tiada set data aktif');
-    else isiSemula(kotak, 'Set data aktif: ', el('strong', {}, nilai.nama), ` (${nombor(nilai.bilRekod)} rekod)`);
+    const bahagianProjek = projek ? [el('span', { kelas: 'lencana teal' }, `Projek: ${projek.nama}`), ' '] : [];
+    if (!nilai) isiSemula(kotak, bahagianProjek, 'Tiada set data aktif');
+    else isiSemula(kotak, bahagianProjek, 'Set data aktif: ', el('strong', {}, nilai.nama), ` (${nombor(nilai.bilRekod)} rekod)`);
   });
 }
 

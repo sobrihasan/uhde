@@ -302,3 +302,14 @@ button.kad-stat.cp-pilih:hover { background: var(--teal-100); }
 button.kad-stat.cp-pilih.aktif { outline: 3px solid var(--teal-500); outline-offset: 1px; background: var(--teal-100); }
 .jadual td.cp-lama { color: var(--merah); background: var(--merah-100); }
 .jadual td.cp-baru { color: var(--hijau); background: var(--hijau-100); font-weight: 600; }
+
+/* ---------- Data Export (Fasa 8) ---------- */
+.ek-sub { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 10px 26px; padding: 10px 14px; border-left: 3px solid var(--teal-500); background: #fafcfe; border-radius: 6px; }
+.ek-sub label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 0.88rem; }
+.ek-sub label.semak { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }
+.ek-sub select { max-width: 420px; }
+
+/* ---------- Projek (Fasa 9) ---------- */
+.pj-tindakan { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pj-tindakan input[type="text"] { min-width: 220px; padding: 5px 8px; }
+.set-aktif .lencana { margin-right: 6px; }

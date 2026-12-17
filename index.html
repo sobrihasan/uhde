@@ -10,9 +10,9 @@
   <meta name="referrer" content="no-referrer">
   <title>UHDE - Universal Data Extractor</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/tema.css?v=0.8">
-  <link rel="stylesheet" href="css/susunatur.css?v=0.8">
-  <link rel="stylesheet" href="css/komponen.css?v=0.8">
+  <link rel="stylesheet" href="css/tema.css?v=0.9">
+  <link rel="stylesheet" href="css/susunatur.css?v=0.9">
+  <link rel="stylesheet" href="css/komponen.css?v=0.9">
 </head>
 <body>
 
@@ -75,12 +75,12 @@
         <li><button data-skrin="comparison"><span class="ikon">&#8644;</span>Data Comparison</button></li>
         <li><button data-skrin="export"><span class="ikon">&#8681;</span>Data Export</button></li>
         <li class="nav-tajuk">Urus</li>
-        <li><button data-skrin="projek" disabled><span class="ikon">&#128193;</span>Projek<span class="lencana-fasa">Fasa 9</span></button></li>
+        <li><button data-skrin="projek"><span class="ikon">&#128193;</span>Projek</button></li>
         <li><button data-skrin="tetapan"><span class="ikon">&#128274;</span>Tetapan &amp; Keselamatan</button></li>
       </ul>
       <div class="sidebar-kaki">
         <button class="butang gelap kecil" id="butang-kunci">&#128274; Kunci sekarang</button>
-        <div>Versi 0.8 (Fasa 8)</div>
+        <div>Versi 0.9 (Fasa 9)</div>
         <div>Data diproses dalam browser ini sahaja.</div>
       </div>
     </aside>
@@ -769,6 +769,46 @@
           </div>
         </section>
 
+        <!-- ---------- PROJEK (Fasa 9) ---------- -->
+        <section id="skrin-projek" data-skrin-isi="projek" class="tersembunyi">
+          <div class="kad tersembunyi" id="pj-kad-aktif">
+            <div class="kepala-seksyen">
+              <h2>Projek aktif</h2>
+              <span class="lencana teal" id="pj-nama-aktif"></span>
+              <div class="kanan">
+                <button class="butang" id="pj-simpan-aktif">Simpan perubahan projek</button>
+                <button class="butang kedua" id="pj-tutup">Tutup projek</button>
+              </div>
+            </div>
+            <p id="pj-keterangan-aktif" class="teks-lembut"></p>
+            <div id="pj-set-aktif"></div>
+            <p class="kecil teks-lembut">"Simpan perubahan projek" menyimpan: pilihan kolum Data Explorer, tapisan aktif, kad ringkasan Data Analytics dan tetapan Data Comparison. Set data itu sendiri sudah tersimpan secara berasingan.</p>
+          </div>
+
+          <div class="kad">
+            <h2>Simpan sebagai projek baharu</h2>
+            <p class="teks-lembut kecil">Projek mengumpulkan satu atau lebih set data bersama cara anda bekerja dengannya, supaya boleh disambung kemudian (contoh "Audit DM Suku 4 2026"). Projek disulitkan bersama data lain.</p>
+            <div class="baris-borang">
+              <label class="lebar">Nama projek
+                <input type="text" id="pj-nama" maxlength="80" placeholder="contoh: Audit NCD Daerah A 2026">
+              </label>
+            </div>
+            <div class="baris-borang">
+              <label class="lebar">Keterangan (pilihan)
+                <input type="text" id="pj-keterangan" maxlength="500" placeholder="contoh: Data bulanan Jan hingga Dis untuk laporan suku tahun">
+              </label>
+            </div>
+            <h3>Set data dalam projek</h3>
+            <div id="pj-pilih-set" class="cp-senarai-semak"></div>
+            <div class="baris-borang"><button class="butang" id="pj-simpan-baru">Simpan projek baharu</button></div>
+          </div>
+
+          <div class="kad">
+            <h2>Senarai projek</h2>
+            <div id="pj-senarai"></div>
+          </div>
+        </section>
+
         <!-- ---------- TETAPAN ---------- -->
         <section id="skrin-tetapan" data-skrin-isi="tetapan" class="tersembunyi">
           <div class="kad">
@@ -848,7 +888,7 @@
 
   <div class="bekas-toast" id="bekas-toast" aria-live="polite"></div>
 
-  <script src="lib/chart.umd.min.js?v=0.8"></script>
-  <script type="module" src="js/app.js?v=0.8"></script>
+  <script src="lib/chart.umd.min.js?v=0.9"></script>
+  <script type="module" src="js/app.js?v=0.9"></script>
 </body>
 </html>

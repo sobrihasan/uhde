@@ -2,7 +2,7 @@
 // Simpan dan baca set data. Kerja sebenar (penyulitan dan IndexedDB)
 // dibuat oleh pekerja data supaya skrin tidak membeku.
 
-import { arahan } from './pekerja.js?v=0.8';
+import { arahan } from './pekerja.js?v=0.9';
 
 export const senaraiSetData = () => arahan('senaraiSetData');
 export const simpanSetData = (nama, kemajuan) => arahan('simpanSetData', { nama }, kemajuan);
