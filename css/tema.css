@@ -1,0 +1,49 @@
+/* UHDE - tema.css
+   Warna, font dan saiz asas. Tukar warna di sini sahaja. */
+:root {
+  --navy-900: #0b1f3a;
+  --navy-800: #12305a;
+  --navy-700: #1b3f73;
+  --navy-100: #e6ecf5;
+  --teal-600: #0f8b8d;
+  --teal-500: #14a3a5;
+  --teal-100: #def4f4;
+  --putih: #ffffff;
+  --latar: #f4f7fb;
+  --teks: #1c2433;
+  --teks-lembut: #5b6678;
+  --garis: #d7dee9;
+  --merah: #c0392b;
+  --merah-100: #fdecea;
+  --kuning: #b7791f;
+  --kuning-100: #fff6e0;
+  --hijau: #1e8449;
+  --hijau-100: #e7f6ec;
+
+  --jejari: 10px;
+  --bayang: 0 1px 3px rgba(11, 31, 58, 0.08), 0 4px 12px rgba(11, 31, 58, 0.06);
+  --font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font);
+  font-size: 15px;
+  color: var(--teks);
+  background: var(--latar);
+  line-height: 1.45;
+}
+
+h1, h2, h3 { color: var(--navy-900); margin: 0 0 0.5em; line-height: 1.25; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0 0 0.75em; }
+a { color: var(--teal-600); }
+code { background: var(--navy-100); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+.tersembunyi { display: none !important; }
+.teks-lembut { color: var(--teks-lembut); }
+.kecil { font-size: 0.85rem; }

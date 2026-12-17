@@ -1,0 +1,837 @@
+// UHDE - pekerja/pekerja-data.js
+// "Pekerja di dapur" (Web Worker). Semua kerja berat berlaku di sini supaya skrin tidak membeku:
+// membaca fail, meneka jenis kolum, menyulit dan menyimpan data dalam IndexedDB.
+//
+// Peraturan keselamatan dalam fail ini:
+//  - Tiada console.log data. Mesej ralat hanya menyebut nombor baris dan nama kolum, bukan isi sel.
+//  - Kata laluan tidak disimpan. Hanya "garam" rawak dan nilai semakan yang disulitkan disimpan.
+//  - Satu-satunya sambungan rangkaian ialah ke URL yang pengguna taip sendiri.
+'use strict';
+
+importScripts('../../lib/papaparse.min.js');
+
+const VERSI_DATA = 1;
+const ITERASI_PBKDF2 = 600000;
+const SAIZ_MAKS = 300 * 1024 * 1024;
+const BIL_PREVIEW = 20;
+const HAD_UNIK = 10000;
+
+// ---------------- Keadaan dalam memori pekerja ----------------
+let kunci = null;    // kunci penyulitan (CryptoKey), hilang apabila dikunci atau halaman ditutup
+let mentah = null;   // { matriks, sumber, workbook, sheets, sheetAktif, amaranBaca, dariJson }
+let semasa = null;   // set data aktif: { kolum, jenis, rows, profil, sumber, barisHeader, amaranUmum, bilBarisKosongDiabai, meta }
+
+// ======================= PENGENDALI MESEJ =======================
+
+self.onmessage = async (e) => {
+  const { id, jenis, data } = e.data || {};
+  const lapor = pelapor(id);
+  try {
+    const f = ARAHAN[jenis];
+    if (!f) throw ralatPengguna('ARAHAN_TIDAK_DIKENALI', 'Arahan tidak dikenali.');
+    const hasil = await f(data || {}, lapor);
+    self.postMessage({ id, ok: true, hasil });
+  } catch (err) {
+    self.postMessage({ id, ok: false, ralat: ralatSelamat(err) });
+  }
+};
+
+const ARAHAN = {
+  statusKunci: async () => ({ adaKataLaluan: !!(await dbDapat('tetapan', 'kunci')) }),
+  sediaKunci,
+  bukaKunci,
+  kunci: async () => { kunci = null; mentah = null; semasa = null; return true; },
+  padamSemua,
+
+  bacaFail,
+  bacaUrl,
+  tukarSheet,
+  tukarHeader,
+  tukarJenis,
+  buangSementara: async () => { mentah = null; if (semasa && !semasa.meta) semasa = null; return true; },
+
+  simpanSetData,
+  senaraiSetData,
+  bukaSetData,
+  padamSetData,
+};
+
+function pelapor(id) {
+  let akhir = 0, peratusAkhir = -1;
+  return (peratus, mesej) => {
+    const kini = Date.now();
+    const p = Math.round(peratus);
+    if (mesej || (p !== peratusAkhir && kini - akhir > 120)) {
+      akhir = kini;
+      peratusAkhir = p;
+      self.postMessage({ id, kemajuan: { peratus: p, mesej } });
+    }
+  };
+}
+
+function ralatPengguna(kod, mesej) {
+  const e = new Error(mesej);
+  e.kod = kod;
+  e.pengguna = true;
+  return e;
+}
+
+/** Tukar sebarang ralat kepada mesej yang mudah difahami, tanpa mendedahkan isi data. */
+function ralatSelamat(err) {
+  if (err && err.pengguna) return { kod: err.kod, mesej: err.message };
+  const m = String(err && err.message || '');
+  if (err && err.name === 'QuotaExceededError') {
+    return { kod: 'STORAN_PENUH', mesej: 'Ruang storan browser tidak mencukupi. Padam set data lama di Dashboard, atau kosongkan ruang cakera komputer.' };
+  }
+  if (/password|encrypt/i.test(m)) {
+    return { kod: 'FAIL_BERKATA_LALUAN', mesej: 'Fail Excel ini dilindungi kata laluan. Buka dalam Excel, buang kata laluan, simpan semula, dan cuba lagi.' };
+  }
+  if (/Unsupported|Corrupt|zip|CFB|header signature/i.test(m)) {
+    return { kod: 'FAIL_ROSAK', mesej: 'Fail ini tidak dapat dibaca. Mungkin fail rosak atau bukan format yang disokong. Cuba buka dalam Excel dan simpan semula sebagai .xlsx atau .csv.' };
+  }
+  return { kod: 'RALAT_DALAMAN', mesej: 'Berlaku ralat yang tidak dijangka semasa memproses. Cuba sekali lagi. Jika berulang, catat langkah yang anda buat dan laporkan.' };
+}
+
+function perluKunci() {
+  if (!kunci) throw ralatPengguna('DIKUNCI', 'UHDE dikunci. Sila muat semula halaman dan masukkan kata laluan.');
+}
+
+// ======================= INDEXEDDB =======================
+
+let dbJanji = null;
+
+function bukaDB() {
+  if (dbJanji) return dbJanji;
+  dbJanji = new Promise((selesai, gagal) => {
+    const req = indexedDB.open('uhde', 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('tetapan')) db.createObjectStore('tetapan', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('isi')) db.createObjectStore('isi', { keyPath: 'id' });
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => { db.close(); dbJanji = null; };
+      selesai(db);
+    };
+    req.onerror = () => { dbJanji = null; gagal(ralatPengguna('DB_GAGAL', 'Storan browser (IndexedDB) tidak dapat dibuka. Jika anda menggunakan mod Incognito/InPrivate, cuba tetingkap biasa.')); };
+    req.onblocked = () => { dbJanji = null; gagal(ralatPengguna('DB_DISEKAT', 'Storan sedang digunakan oleh tab UHDE lain. Tutup tab lain dan cuba lagi.')); };
+  });
+  return dbJanji;
+}
+
+function permintaan(req) {
+  return new Promise((selesai, gagal) => {
+    req.onsuccess = () => selesai(req.result);
+    req.onerror = () => gagal(req.error);
+  });
+}
+
+async function dbDapat(stor, kunciRekod) {
+  const db = await bukaDB();
+  return permintaan(db.transaction(stor, 'readonly').objectStore(stor).get(kunciRekod));
+}
+async function dbSemua(stor) {
+  const db = await bukaDB();
+  return permintaan(db.transaction(stor, 'readonly').objectStore(stor).getAll());
+}
+async function dbSimpan(stor, nilai) {
+  const db = await bukaDB();
+  const tx = db.transaction(stor, 'readwrite');
+  tx.objectStore(stor).put(nilai);
+  return selesaiTx(tx);
+}
+function selesaiTx(tx) {
+  return new Promise((selesai, gagal) => {
+    tx.oncomplete = () => selesai(true);
+    tx.onerror = () => gagal(tx.error);
+    tx.onabort = () => gagal(tx.error || new Error('Transaksi dibatalkan'));
+  });
+}
+
+// ======================= PENYULITAN =======================
+
+const pengekod = new TextEncoder();
+const penyahkod = new TextDecoder();
+
+async function janaKunci(kataLaluan, garam, iterasi) {
+  const bahan = await crypto.subtle.importKey('raw', pengekod.encode(kataLaluan), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: garam, iterations: iterasi, hash: 'SHA-256' },
+    bahan, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+async function sulit(bait, k = kunci) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, bait);
+  return { iv, data };
+}
+
+async function nyahsulit({ iv, data }, k = kunci) {
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, data));
+}
+
+const sulitJson = (obj) => sulit(pengekod.encode(JSON.stringify(obj)));
+const nyahsulitJson = async (rekod) => JSON.parse(penyahkod.decode(await nyahsulit(rekod)));
+
+async function sediaKunci({ kataLaluan }) {
+  if (await dbDapat('tetapan', 'kunci')) throw ralatPengguna('SUDAH_ADA', 'Kata laluan sudah ditetapkan. Sila muat semula halaman.');
+  if (!kataLaluan || kataLaluan.length < 8) throw ralatPengguna('KL_PENDEK', 'Kata laluan mesti sekurang-kurangnya 8 aksara.');
+  const garam = crypto.getRandomValues(new Uint8Array(16));
+  const k = await janaKunci(kataLaluan, garam, ITERASI_PBKDF2);
+  const semak = await sulit(pengekod.encode('UHDE-OK'), k);
+  await dbSimpan('tetapan', { id: 'kunci', garam, iterasi: ITERASI_PBKDF2, semak, versi: VERSI_DATA, dicipta: new Date().toISOString() });
+  kunci = k;
+  return true;
+}
+
+async function bukaKunci({ kataLaluan }) {
+  const rekod = await dbDapat('tetapan', 'kunci');
+  if (!rekod) throw ralatPengguna('TIADA_KL', 'Kata laluan belum ditetapkan. Sila muat semula halaman.');
+  const k = await janaKunci(kataLaluan || '', rekod.garam, rekod.iterasi);
+  try {
+    const hasil = penyahkod.decode(await nyahsulit(rekod.semak, k));
+    if (hasil !== 'UHDE-OK') throw new Error();
+  } catch {
+    throw ralatPengguna('KL_SALAH', 'Kata laluan salah. Sila cuba lagi.');
+  }
+  kunci = k;
+  return true;
+}
+
+async function padamSemua() {
+  if (dbJanji) {
+    try { (await dbJanji).close(); } catch { /* abaikan */ }
+    dbJanji = null;
+  }
+  kunci = null; mentah = null; semasa = null;
+  await new Promise((selesai, gagal) => {
+    const req = indexedDB.deleteDatabase('uhde');
+    req.onsuccess = () => selesai();
+    req.onerror = () => gagal(ralatPengguna('PADAM_GAGAL', 'Data tidak dapat dipadam. Tutup semua tab UHDE lain dan cuba lagi.'));
+    req.onblocked = () => gagal(ralatPengguna('PADAM_DISEKAT', 'Data tidak dapat dipadam kerana tab UHDE lain masih terbuka. Tutup tab lain dan cuba lagi.'));
+  });
+  return true;
+}
+
+// ======================= MEMBACA DATA =======================
+
+async function bacaFail({ fail, barisHeader }, lapor) {
+  perluKunci();
+  if (!fail) throw ralatPengguna('TIADA_FAIL', 'Tiada fail dipilih.');
+  if (fail.size > SAIZ_MAKS) throw ralatPengguna('TERLALU_BESAR', 'Fail terlalu besar untuk dibaca dalam browser.');
+  lapor(2, 'Membaca fail dari komputer...');
+  const buf = await fail.arrayBuffer();
+  const sambungan = (fail.name.split('.').pop() || '').toLowerCase();
+  const format = (sambungan === 'xlsx' || sambungan === 'xls') ? 'excel' : sambungan === 'json' ? 'json' : 'csv';
+  const sumber = { jenis: format === 'excel' ? 'Excel' : format === 'json' ? 'JSON' : 'CSV', nama: fail.name, saiz: fail.size, dari: 'fail' };
+  return prosesBuffer(buf, format, sumber, barisHeader, lapor);
+}
+
+async function bacaUrl({ url, barisHeader }, lapor) {
+  perluKunci();
+  const { url: urlSebenar, google } = tukarUrlGoogle(url);
+  lapor(1, google ? 'Menghubungi Google Sheets...' : 'Menghubungi alamat URL...');
+  let res;
+  try {
+    res = await fetch(urlSebenar, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'follow' });
+  } catch {
+    throw ralatPengguna('URL_DISEKAT',
+      'Data dari alamat ini tidak dapat dibaca. Sebab biasa: (1) tiada sambungan internet, ' +
+      '(2) laman itu tidak membenarkan browser membaca datanya secara terus, atau ' +
+      (google ? '(3) Google Sheet itu tidak dikongsi secara "Anyone with the link" atau "Publish to web". ' : '(3) alamat itu memerlukan log masuk. ') +
+      'UHDE tidak akan cuba memintas sekatan akses. Cara lain: muat turun fail itu dan import dari komputer.');
+  }
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) throw ralatPengguna('AKSES_DITOLAK', `Akses ditolak (kod ${res.status}). Sumber ini peribadi atau memerlukan log masuk. UHDE tidak akan cuba memintas sekatan akses.`);
+    if (res.status === 404) throw ralatPengguna('TIDAK_DIJUMPAI', 'Alamat tidak dijumpai (kod 404). Semak semula URL.');
+    throw ralatPengguna('PELAYAN_RALAT', `Pelayan memulangkan ralat (kod ${res.status}). Cuba lagi kemudian.`);
+  }
+  const jenisKandungan = (res.headers.get('content-type') || '').toLowerCase();
+  const panjang = Number(res.headers.get('content-length')) || 0;
+  if (panjang > SAIZ_MAKS) throw ralatPengguna('TERLALU_BESAR', 'Data di alamat ini terlalu besar untuk dibaca dalam browser.');
+
+  // Baca sedikit demi sedikit supaya bar kemajuan bergerak
+  const bahagian = [];
+  let diterima = 0;
+  if (res.body && res.body.getReader) {
+    const pembaca = res.body.getReader();
+    for (;;) {
+      const { done, value } = await pembaca.read();
+      if (done) break;
+      bahagian.push(value);
+      diterima += value.length;
+      if (diterima > SAIZ_MAKS) { pembaca.cancel(); throw ralatPengguna('TERLALU_BESAR', 'Data di alamat ini terlalu besar untuk dibaca dalam browser.'); }
+      lapor(panjang ? Math.min(40, diterima / panjang * 40) : 10, `Memuat turun... ${(diterima / 1024 / 1024).toFixed(1)} MB`);
+    }
+  } else {
+    const b = new Uint8Array(await res.arrayBuffer());
+    bahagian.push(b);
+    diterima = b.length;
+  }
+  const bait = new Uint8Array(diterima);
+  let pos = 0;
+  for (const b of bahagian) { bait.set(b, pos); pos += b.length; }
+
+  const awal = penyahkod.decode(bait.subarray(0, 512)).trimStart().toLowerCase();
+  if (jenisKandungan.includes('text/html') || awal.startsWith('<!doctype html') || awal.startsWith('<html')) {
+    throw ralatPengguna('BUKAN_DATA', google
+      ? 'Google memulangkan laman web, bukan data. Pastikan sheet dikongsi sebagai "Anyone with the link" (Viewer) atau "Publish to web". UHDE tidak akan cuba membuka sheet peribadi.'
+      : 'Alamat ini memulangkan laman web, bukan fail data. Gunakan pautan terus ke fail CSV atau JSON.');
+  }
+  const laluan = new URL(urlSebenar).pathname.toLowerCase();
+  let format = 'csv';
+  if (jenisKandungan.includes('json') || laluan.endsWith('.json') || awal.startsWith('[') || awal.startsWith('{')) format = 'json';
+  else if (jenisKandungan.includes('spreadsheetml') || laluan.endsWith('.xlsx') || laluan.endsWith('.xls')) format = 'excel';
+
+  const sumber = {
+    jenis: google ? 'Google Sheets' : `URL (${format.toUpperCase()})`,
+    nama: new URL(urlSebenar).hostname,
+    saiz: diterima,
+    dari: 'url',
+  };
+  return prosesBuffer(bait.buffer, format, sumber, barisHeader, lapor);
+}
+
+/** Tukar pautan Google Sheets biasa kepada pautan eksport CSV. Pautan lain tidak diubah. */
+function tukarUrlGoogle(url) {
+  let u;
+  try { u = new URL(url); } catch { throw ralatPengguna('URL_TIDAK_SAH', 'Alamat URL tidak sah.'); }
+  if (u.protocol !== 'https:') throw ralatPengguna('URL_TIDAK_SELAMAT', 'Hanya alamat https:// dibenarkan.');
+  if (u.hostname === 'docs.google.com' && u.pathname.startsWith('/spreadsheets/')) {
+    const gid = u.searchParams.get('gid') || (u.hash.match(/gid=(\d+)/) || [])[1];
+    const terbit = u.pathname.match(/^\/spreadsheets\/d\/e\/([^/]+)/);
+    if (terbit) {
+      const keluar = new URL(`https://docs.google.com/spreadsheets/d/e/${terbit[1]}/pub`);
+      keluar.searchParams.set('output', 'csv');
+      if (gid) keluar.searchParams.set('gid', gid);
+      return { url: keluar.href, google: true };
+    }
+    const m = u.pathname.match(/^\/spreadsheets\/d\/([^/]+)/);
+    if (m) {
+      const keluar = new URL(`https://docs.google.com/spreadsheets/d/${m[1]}/export`);
+      keluar.searchParams.set('format', 'csv');
+      if (gid) keluar.searchParams.set('gid', gid);
+      return { url: keluar.href, google: true };
+    }
+  }
+  return { url: u.href, google: false };
+}
+
+async function prosesBuffer(buf, format, sumber, barisHeader, lapor) {
+  const amaranBaca = [];
+  let matriks, workbook = null, sheets = null, sheetAktif = null, dariJson = false;
+
+  if (format === 'excel') {
+    muatXlsx();
+    lapor(10, 'Membuka buku kerja Excel... (fail besar mungkin mengambil masa)');
+    workbook = self.XLSX.read(new Uint8Array(buf), { type: 'array', dense: true, cellNF: true, cellText: true, cellDates: false });
+    sheets = workbook.SheetNames.slice();
+    if (!sheets.length) throw ralatPengguna('TIADA_SHEET', 'Fail Excel ini tiada sheet.');
+    sheetAktif = sheets[0];
+    matriks = matriksDariSheet(workbook.Sheets[sheetAktif], lapor);
+  } else {
+    const { teks, pengekodan } = nyahkodTeks(buf);
+    if (pengekodan !== 'UTF-8') amaranBaca.push({ tahap: 'info', mesej: `Fail dibaca menggunakan pengekodan ${pengekodan}. Jika huruf kelihatan pelik, simpan semula fail sebagai "CSV UTF-8".` });
+    if (format === 'json') {
+      lapor(20, 'Membaca JSON...');
+      matriks = matriksDariJson(teks, amaranBaca);
+      dariJson = true;
+    } else {
+      const hasil = await matriksDariCsv(teks, lapor);
+      matriks = hasil.matriks;
+      sumber.pemisah = hasil.pemisah;
+      if (hasil.bilRalat) amaranBaca.push({ tahap: 'kuning', mesej: `${hasil.bilRalat} masalah format CSV ditemui (contohnya tanda petik yang tidak ditutup). Semak rekod yang berkaitan dalam preview.` });
+    }
+  }
+  mentah = { matriks, sumber, workbook, sheets, sheetAktif, amaranBaca, dariJson };
+  return binaSetData(dariJson ? 1 : barisHeader, lapor);
+}
+
+function muatXlsx() {
+  if (self.XLSX) return;
+  try {
+    importScripts('../../lib/xlsx.full.min.js');
+  } catch {
+    throw ralatPengguna('TIADA_LIB_EXCEL', 'Library Excel (lib/xlsx.full.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
+  }
+}
+
+function nyahkodTeks(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xFF && b[1] === 0xFE) return { teks: new TextDecoder('utf-16le').decode(b.subarray(2)), pengekodan: 'UTF-16' };
+  if (b[0] === 0xFE && b[1] === 0xFF) return { teks: new TextDecoder('utf-16be').decode(b.subarray(2)), pengekodan: 'UTF-16' };
+  const mula = (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) ? 3 : 0;
+  try {
+    return { teks: new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(mula)), pengekodan: 'UTF-8' };
+  } catch {
+    return { teks: new TextDecoder('windows-1252').decode(b), pengekodan: 'Windows-1252' };
+  }
+}
+
+function matriksDariCsv(teks, lapor) {
+  return new Promise((selesai, gagal) => {
+    let pemisah;
+    // Excel kadang-kadang menulis "sep=;" pada baris pertama
+    const sep = teks.match(/^sep=(.)\r?\n/);
+    if (sep) { pemisah = sep[1]; teks = teks.slice(sep[0].length); }
+    const matriks = [];
+    let bilRalat = 0, pemisahDikesan = pemisah;
+    const jumlah = teks.length || 1;
+    Papa.parse(teks, {
+      header: false,
+      delimiter: pemisah || '',
+      skipEmptyLines: false,
+      chunkSize: 1024 * 1024,
+      chunk: (res) => {
+        const d = res.data;
+        for (let i = 0; i < d.length; i++) matriks.push(d[i]);
+        bilRalat += (res.errors || []).filter(x => x.type === 'Quotes').length;
+        if (!pemisahDikesan && res.meta) pemisahDikesan = res.meta.delimiter;
+        lapor(10 + (res.meta.cursor / jumlah) * 60, 'Membaca baris CSV...');
+      },
+      complete: () => {
+        const nama = { ',': 'koma', ';': 'titik koma', '\t': 'tab', '|': 'garis tegak' }[pemisahDikesan] || pemisahDikesan;
+        selesai({ matriks, pemisah: nama, bilRalat });
+      },
+      error: () => gagal(ralatPengguna('CSV_GAGAL', 'Fail CSV tidak dapat dibaca.')),
+    });
+  });
+}
+
+function matriksDariSheet(ws, lapor) {
+  const X = self.XLSX;
+  if (!ws || !ws['!ref']) return [];
+  const julat = X.utils.decode_range(ws['!ref']);
+  const padat = ws['!data'];
+  const matriks = [];
+  const jumlah = julat.e.r - julat.s.r + 1;
+  for (let r = julat.s.r; r <= julat.e.r; r++) {
+    const baris = [];
+    const sumberBaris = padat ? padat[r] : null;
+    for (let c = julat.s.c; c <= julat.e.c; c++) {
+      const sel = padat ? (sumberBaris ? sumberBaris[c] : undefined) : ws[X.utils.encode_cell({ r, c })];
+      baris.push(teksSel(sel));
+    }
+    matriks.push(baris);
+    if ((r & 2047) === 0) lapor(20 + ((r - julat.s.r) / jumlah) * 50, 'Membaca baris Excel...');
+  }
+  return matriks;
+}
+
+/** Tukar satu sel Excel kepada teks, tanpa kehilangan sifar di hadapan atau digit IC. */
+function teksSel(sel) {
+  if (!sel) return '';
+  const X = self.XLSX;
+  if (sel.t === 'n') {
+    const z = sel.z;
+    if (z && typeof z === 'string') {
+      if (X.SSF.is_date(z)) return isoDariSiri(sel.v);
+      if (/^0+$/.test(z) || z.includes('%')) return sel.w != null ? String(sel.w) : String(sel.v);
+    }
+    // Nilai sebenar, bukan paparan (paparan Excel mungkin dibundarkan atau dalam format saintifik)
+    return String(sel.v);
+  }
+  if (sel.t === 'd') return sel.v instanceof Date ? sel.v.toISOString().slice(0, 10) : String(sel.v);
+  if (sel.t === 'b') return sel.v ? 'TRUE' : 'FALSE';
+  if (sel.t === 'e') return '';
+  if (sel.v != null) return String(sel.v);
+  if (sel.w != null) return String(sel.w);
+  return '';
+}
+
+function isoDariSiri(v) {
+  const d = self.XLSX.SSF.parse_date_code(v);
+  if (!d) return String(v);
+  const p = (n) => String(n).padStart(2, '0');
+  let s = `${d.y}-${p(d.m)}-${p(d.d)}`;
+  if (d.H || d.M || d.S) s += ` ${p(d.H)}:${p(d.M)}` + (d.S ? `:${p(Math.floor(d.S))}` : '');
+  return s;
+}
+
+function matriksDariJson(teks, amaranBaca) {
+  let obj;
+  try { obj = JSON.parse(teks); } catch { throw ralatPengguna('JSON_ROSAK', 'Fail JSON tidak sah (format rosak). Semak fail dengan aplikasi yang menghasilkannya.'); }
+  const senarai = cariSenarai(obj);
+  if (!senarai.length) throw ralatPengguna('JSON_KOSONG', 'Tiada rekod ditemui dalam JSON.');
+
+  // Senarai baris (array dalam array): baris pertama dianggap nama kolum
+  if (senarai.every(x => Array.isArray(x))) return senarai.map(b => b.map(nilaiKeTeks));
+
+  const indeks = new Map();
+  const rekodRata = senarai.map(r => {
+    const rata = {};
+    ratakan(r, '', rata, 0);
+    for (const k of Object.keys(rata)) if (!indeks.has(k)) indeks.set(k, indeks.size);
+    return rata;
+  });
+  const kunciKolum = [...indeks.keys()];
+  if (kunciKolum.some(k => k.includes('.'))) amaranBaca.push({ tahap: 'info', mesej: 'JSON bersarang telah diratakan. Nama kolum seperti "alamat.daerah" bermaksud medan "daerah" di dalam "alamat".' });
+  const matriks = [kunciKolum];
+  for (const r of rekodRata) matriks.push(kunciKolum.map(k => (k in r ? r[k] : '')));
+  return matriks;
+}
+
+function cariSenarai(obj) {
+  if (Array.isArray(obj)) return obj;
+  if (obj && typeof obj === 'object') {
+    for (const v of Object.values(obj)) if (Array.isArray(v) && v.length && typeof v[0] === 'object') return v;
+    for (const v of Object.values(obj)) {
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        for (const w of Object.values(v)) if (Array.isArray(w) && w.length && typeof w[0] === 'object') return w;
+      }
+    }
+    return [obj];
+  }
+  return [];
+}
+
+function ratakan(nilai, awalan, keluar, kedalaman) {
+  if (nilai && typeof nilai === 'object' && !Array.isArray(nilai) && kedalaman < 4) {
+    const kunciKunci = Object.keys(nilai);
+    if (!kunciKunci.length && awalan) keluar[awalan] = '';
+    for (const k of kunciKunci) ratakan(nilai[k], awalan ? `${awalan}.${k}` : k, keluar, kedalaman + 1);
+  } else {
+    keluar[awalan || 'nilai'] = nilaiKeTeks(nilai);
+  }
+}
+
+function nilaiKeTeks(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
+  return JSON.stringify(v);
+}
+
+// ======================= MEMBINA SET DATA =======================
+
+function binaSetData(barisHeader, lapor) {
+  if (!mentah) throw ralatPengguna('TIADA_DATA', 'Tiada data untuk diproses. Sila import semula.');
+  const { matriks } = mentah;
+  const h = Math.max(1, Math.min(50, parseInt(barisHeader, 10) || 1));
+  if (!matriks.length) throw ralatPengguna('FAIL_KOSONG', 'Fail ini tiada data.');
+  if (h > matriks.length) throw ralatPengguna('HEADER_LUAR', `Baris tajuk ${h} melebihi jumlah baris dalam fail (${matriks.length}).`);
+
+  const amaranUmum = [...mentah.amaranBaca];
+  const kepala = matriks[h - 1] || [];
+  const rows = [];
+  let bilBarisKosongDiabai = 0;
+  let lebar = kepala.length;
+  let bilBarisPanjang = 0;
+  for (let i = h; i < matriks.length; i++) {
+    const r = matriks[i];
+    let kosong = true;
+    for (let j = 0; j < r.length; j++) {
+      const v = r[j];
+      if (typeof v !== 'string') r[j] = nilaiKeTeks(v);
+      if (kosong && r[j].trim() !== '') kosong = false;
+    }
+    if (kosong) { bilBarisKosongDiabai++; continue; }
+    if (r.length > kepala.length) bilBarisPanjang++;
+    if (r.length > lebar) lebar = r.length;
+    rows.push(r);
+  }
+  // Buang kolum kosong di hujung kanan yang tiada nama (biasa dalam Excel)
+  while (lebar > 0 && !String(kepala[lebar - 1] ?? '').trim() && rows.every(r => !(r[lebar - 1] || '').trim())) lebar--;
+  if (lebar === 0) throw ralatPengguna('TIADA_KOLUM', 'Tiada kolum ditemui. Semak nombor baris tajuk.');
+
+  for (const r of rows) {
+    if (r.length < lebar) for (let j = r.length; j < lebar; j++) r.push('');
+    else if (r.length > lebar) r.length = lebar;
+  }
+
+  // Nama kolum: isi yang kosong, elakkan nama berulang
+  const kolum = [];
+  const digunakan = new Map();
+  let bilDinamakan = 0, bilBerulang = 0;
+  for (let j = 0; j < lebar; j++) {
+    let nama = String(kepala[j] ?? '').replace(/\s+/g, ' ').trim();
+    if (!nama) { nama = `Kolum_${j + 1}`; bilDinamakan++; }
+    const asas = nama;
+    if (digunakan.has(nama.toLowerCase())) {
+      let n = 2;
+      while (digunakan.has(`${asas}_${n}`.toLowerCase())) n++;
+      nama = `${asas}_${n}`;
+      bilBerulang++;
+    }
+    digunakan.set(nama.toLowerCase(), true);
+    kolum.push(nama);
+  }
+  if (bilDinamakan) amaranUmum.push({ tahap: 'kuning', mesej: `${bilDinamakan} kolum tiada nama dan dinamakan secara automatik (contoh "Kolum_5").` });
+  if (bilBerulang) amaranUmum.push({ tahap: 'kuning', mesej: `${bilBerulang} nama kolum berulang. Nombor ditambah di hujung nama (contoh "Tarikh_2").` });
+  if (bilBarisPanjang && !mentah.dariJson) amaranUmum.push({ tahap: 'kuning', mesej: `${bilBarisPanjang} baris mempunyai lebih banyak sel daripada baris tajuk. Kolum tambahan dinamakan secara automatik.` });
+  if (!rows.length) amaranUmum.push({ tahap: 'merah', mesej: 'Tiada rekod di bawah baris tajuk.' });
+
+  lapor(75, 'Menganalisis kolum dan jenis data...');
+  const profil = [];
+  for (let j = 0; j < lebar; j++) {
+    profil.push(profilKolum(rows, j, kolum[j]));
+    lapor(75 + (j + 1) / lebar * 24);
+  }
+  const jenis = profil.map(p => p.jenisDiteka);
+
+  semasa = {
+    kolum, jenis, rows, profil, barisHeader: h, amaranUmum, bilBarisKosongDiabai,
+    sumber: mentah.sumber, sheets: mentah.sheets, sheetAktif: mentah.sheetAktif, meta: null,
+  };
+  lapor(100, 'Siap');
+  return ringkasan();
+}
+
+async function tukarSheet({ namaSheet, barisHeader }, lapor) {
+  perluKunci();
+  if (!mentah || !mentah.workbook) throw ralatPengguna('TIADA_DATA', 'Sila import fail Excel semula.');
+  const ws = mentah.workbook.Sheets[namaSheet];
+  if (!ws) throw ralatPengguna('TIADA_SHEET', 'Sheet tidak dijumpai.');
+  mentah.sheetAktif = namaSheet;
+  mentah.matriks = matriksDariSheet(ws, lapor);
+  return binaSetData(barisHeader, lapor);
+}
+
+async function tukarHeader({ barisHeader }, lapor) {
+  perluKunci();
+  if (!mentah) throw ralatPengguna('TIADA_DATA', 'Sila import semula.');
+  if (mentah.dariJson) throw ralatPengguna('JSON_HEADER', 'Fail JSON tidak menggunakan baris tajuk. Nama kolum diambil daripada nama medan.');
+  return binaSetData(barisHeader, lapor);
+}
+
+async function tukarJenis({ indeks, jenis }) {
+  perluKunci();
+  if (!semasa || semasa.meta) throw ralatPengguna('TIADA_DATA', 'Jenis kolum hanya boleh diubah semasa import.');
+  if (!['teks', 'nombor', 'tarikh', 'ic', 'kategori'].includes(jenis)) throw ralatPengguna('JENIS_SALAH', 'Jenis tidak sah.');
+  if (indeks < 0 || indeks >= semasa.kolum.length) throw ralatPengguna('INDEKS_SALAH', 'Kolum tidak sah.');
+  semasa.jenis[indeks] = jenis;
+  return ringkasan();
+}
+
+// ---------------- Meneka jenis kolum ----------------
+
+const RE_IC = /^(\d{2})(\d{2})(\d{2})-?(\d{2})-?(\d{4})$/;
+const RE_NOMBOR = /^[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$|^[-+]?\.\d+$/;
+const RE_SAINTIFIK = /^\d(?:\.\d+)?E\+\d+$/i;
+const RE_NAMA_IC = /(^|[^a-z])(ic|nric|mykad|no\.?\s*kp|nokp|no_kp|kp|kad\s*pengenalan|no\.?\s*ic|noic|no_ic)([^a-z]|$)/i;
+const BULAN = '(jan|feb|mac|mar|apr|mei|may|jun|jul|ogo|ogos|aug|sep|okt|oct|nov|dis|dec)[a-z]*';
+const FORMAT_TARIKH = [
+  ['YYYY-MM-DD', /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/, 3, 2],
+  ['DD/MM/YYYY', /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?: \d{1,2}:\d{2}(?::\d{2})?(?: ?[AaPp][Mm])?)?$/, 1, 2],
+  ['DD/MM/YY', /^(\d{1,2})\/(\d{1,2})\/(\d{2})$/, 1, 2],
+  ['DD-MM-YYYY', /^(\d{1,2})-(\d{1,2})-(\d{4})$/, 1, 2],
+  ['DD.MM.YYYY', /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/, 1, 2],
+  ['DD MMM YYYY', new RegExp(`^\\d{1,2}[ -]${BULAN}[ -,]+\\d{2,4}$`, 'i'), 0, 0],
+  ['YYYY/MM/DD', /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/, 3, 2],
+];
+
+function icSah(v) {
+  const m = RE_IC.exec(v);
+  if (!m) return false;
+  const bulan = +m[2], hari = +m[3];
+  return bulan >= 1 && bulan <= 12 && hari >= 1 && hari <= 31;
+}
+
+function formatTarikh(v) {
+  for (const [nama, re, iHari, iBulan] of FORMAT_TARIKH) {
+    const m = re.exec(v);
+    if (!m) continue;
+    if (iHari) {
+      const hari = +m[iHari], bulan = +m[iBulan];
+      if (hari < 1 || hari > 31 || bulan < 1 || bulan > 12) return null;
+    }
+    return nama;
+  }
+  return null;
+}
+
+function profilKolum(rows, j, nama) {
+  let bilKosong = 0, bilIsi = 0, bilIc = 0, bilNombor = 0, bilTarikh = 0, bilSaintifik = 0, bil11 = 0, bilSifarDepan = 0;
+  const unik = new Set();
+  let unikTepat = true;
+  const contoh = [];
+  const formatT = {};
+  const barisIcRosak = [], barisBukanNombor = [], barisBukanTarikh = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const v = rows[i][j];
+    const t = v.trim();
+    if (t === '') { bilKosong++; continue; }
+    bilIsi++;
+    if (unikTepat) {
+      unik.add(t);
+      if (unik.size > HAD_UNIK) unikTepat = false;
+    }
+    if (contoh.length < 3 && !contoh.includes(t)) contoh.push(t.length > 40 ? t.slice(0, 40) + '...' : t);
+
+    const ic = icSah(t);
+    if (ic) bilIc++;
+    else {
+      if (barisIcRosak.length < 5) barisIcRosak.push(i);
+      if (RE_SAINTIFIK.test(t)) bilSaintifik++;
+      else if (/^\d{11}$/.test(t)) bil11++;
+    }
+    if (RE_NOMBOR.test(t)) {
+      if (/^[-+]?0\d/.test(t)) bilSifarDepan++;
+      else bilNombor++;
+    } else if (barisBukanNombor.length < 5) barisBukanNombor.push(i);
+    const f = formatTarikh(t);
+    if (f) { bilTarikh++; formatT[f] = (formatT[f] || 0) + 1; }
+    else if (barisBukanTarikh.length < 5) barisBukanTarikh.push(i);
+  }
+
+  const bilUnik = unikTepat ? unik.size : HAD_UNIK;
+  const namaIc = RE_NAMA_IC.test(nama);
+  let jenisDiteka = 'teks';
+  if (bilIsi === 0) jenisDiteka = 'kosong';
+  else if (bilIc / bilIsi >= 0.8 || (namaIc && (bilIc + bilSaintifik + bil11) / bilIsi >= 0.5)) jenisDiteka = 'ic';
+  else if (bilTarikh / bilIsi >= 0.9) jenisDiteka = 'tarikh';
+  else if (bilNombor / bilIsi >= 0.9) jenisDiteka = 'nombor';
+  else if (unikTepat && bilUnik <= 30 && bilIsi >= 10 && bilUnik <= bilIsi * 0.5) jenisDiteka = 'kategori';
+
+  return {
+    nama, jenisDiteka, bilKosong, bilIsi, bilUnik, unikTepat, contoh,
+    bilIc, bilNombor, bilTarikh, bilSaintifik, bil11, bilSifarDepan, formatT,
+    barisIcRosak, barisBukanNombor, barisBukanTarikh,
+  };
+}
+
+function amaranKolum(p, jenis, barisHeader) {
+  const a = [];
+  const noBaris = (senarai) => senarai.map(i => i + barisHeader + 1).join(', ');
+  if (p.jenisDiteka === 'kosong') {
+    a.push({ tahap: 'kuning', mesej: 'kolum ini kosong sepenuhnya.' });
+    return a;
+  }
+  if (jenis === 'ic') {
+    const rosak = p.bilIsi - p.bilIc;
+    if (p.bilSaintifik) a.push({ tahap: 'merah', mesej: `${p.bilSaintifik} nilai IC dalam format saintifik (contoh 9.01E+11). Digit IC ini telah hilang dalam fail asal dan tidak boleh dipulihkan. Semak sumber asal.` });
+    if (p.bil11) a.push({ tahap: 'kuning', mesej: `${p.bil11} nilai IC hanya 11 digit. Kemungkinan sifar di hadapan hilang semasa disimpan dalam Excel. Pembetulan akan dicadangkan dalam modul Data Cleaning.` });
+    const lain = rosak - p.bilSaintifik - p.bil11;
+    if (lain > 0) a.push({ tahap: 'kuning', mesej: `${lain} nilai tidak mengikut format IC 12 digit.` });
+    if (rosak > 0) a.push({ tahap: 'info', mesej: `contoh baris dalam fail yang perlu disemak: ${noBaris(p.barisIcRosak)}.` });
+  }
+  if (jenis === 'tarikh') {
+    const format = Object.entries(p.formatT).sort((x, y) => y[1] - x[1]);
+    if (format.length > 1) a.push({ tahap: 'kuning', mesej: `${format.length} format tarikh berbeza ditemui (${format.map(([f, n]) => `${f}: ${n}`).join(', ')}). Penyeragaman dalam modul Data Cleaning.` });
+    const bukan = p.bilIsi - p.bilTarikh;
+    if (bukan > 0) a.push({ tahap: 'kuning', mesej: `${bukan} nilai bukan tarikh yang dikenali (contoh baris ${noBaris(p.barisBukanTarikh)}).` });
+  }
+  if (jenis === 'nombor') {
+    const bukan = p.bilIsi - p.bilNombor;
+    if (bukan > 0) a.push({ tahap: 'kuning', mesej: `${bukan} nilai bukan nombor${p.bilSifarDepan ? ' atau bermula dengan sifar' : ''} (contoh baris ${noBaris(p.barisBukanNombor)}).` });
+  }
+  return a;
+}
+
+function ringkasan() {
+  const s = semasa;
+  let bilSelKosong = 0;
+  for (const p of s.profil) bilSelKosong += p.bilKosong;
+  const amaran = [...s.amaranUmum];
+  const bilIc = s.jenis.filter(j => j === 'ic').length;
+  if (bilIc) amaran.push({ tahap: 'info', mesej: `${bilIc} kolum IC dikesan (${s.kolum.filter((_, i) => s.jenis[i] === 'ic').join(', ')}). Nilai IC disimpan sebagai teks supaya sifar di hadapan tidak hilang.` });
+  return {
+    sumber: s.sumber,
+    sheets: s.sheets,
+    sheetAktif: s.sheetAktif,
+    barisHeader: s.barisHeader,
+    bilRekod: s.rows.length,
+    bilKolum: s.kolum.length,
+    bilBarisKosongDiabai: s.bilBarisKosongDiabai,
+    bilSelKosong,
+    jumSel: s.rows.length * s.kolum.length,
+    amaran,
+    kolum: s.profil.map((p, i) => ({
+      nama: s.kolum[i],
+      jenis: s.jenis[i],
+      jenisDiteka: p.jenisDiteka,
+      bilKosong: p.bilKosong,
+      bilUnik: p.bilUnik,
+      unikTepat: p.unikTepat,
+      contoh: p.contoh,
+      amaran: amaranKolum(p, s.jenis[i], s.barisHeader),
+    })),
+    preview: s.rows.slice(0, BIL_PREVIEW),
+  };
+}
+
+// ======================= SIMPAN DAN BUKA =======================
+
+async function simpanSetData({ nama }, lapor) {
+  perluKunci();
+  if (!semasa || !semasa.rows) throw ralatPengguna('TIADA_DATA', 'Tiada data untuk disimpan. Sila import dahulu.');
+  nama = String(nama || '').trim().slice(0, 80);
+  if (!nama) throw ralatPengguna('TIADA_NAMA', 'Sila beri nama set data.');
+
+  const id = crypto.randomUUID();
+  const meta = {
+    id, nama,
+    bilRekod: semasa.rows.length,
+    bilKolum: semasa.kolum.length,
+    sumber: { jenis: semasa.sumber.jenis, nama: semasa.sumber.nama, saiz: semasa.sumber.saiz },
+    dicipta: new Date().toISOString(),
+    versi: VERSI_DATA,
+  };
+  lapor(10, 'Menyediakan data...');
+  const isi = {
+    versi: VERSI_DATA,
+    kolum: semasa.kolum, jenis: semasa.jenis, rows: semasa.rows, profil: semasa.profil,
+    sumber: semasa.sumber, sheetAktif: semasa.sheetAktif, barisHeader: semasa.barisHeader,
+    amaranUmum: semasa.amaranUmum, bilBarisKosongDiabai: semasa.bilBarisKosongDiabai,
+  };
+  const bait = pengekod.encode(JSON.stringify(isi));
+  lapor(40, 'Menyulit data...');
+  const isiSulit = await sulit(bait);
+  const metaSulit = await sulitJson(meta);
+  lapor(75, 'Menyimpan dalam browser...');
+  const db = await bukaDB();
+  const tx = db.transaction(['meta', 'isi'], 'readwrite');
+  tx.objectStore('isi').put({ id, iv: isiSulit.iv, data: isiSulit.data });
+  tx.objectStore('meta').put({ id, iv: metaSulit.iv, data: metaSulit.data });
+  await selesaiTx(tx);
+  semasa.meta = meta;
+  mentah = null;
+  lapor(100, 'Siap');
+  return meta;
+}
+
+async function senaraiSetData() {
+  perluKunci();
+  const semua = await dbSemua('meta');
+  const hasil = [];
+  for (const r of semua) {
+    try { hasil.push(await nyahsulitJson(r)); } catch { /* rekod yang tidak boleh dibuka diabaikan */ }
+  }
+  hasil.sort((a, b) => String(b.dicipta).localeCompare(String(a.dicipta)));
+  return hasil;
+}
+
+async function bukaSetData({ id }, lapor) {
+  perluKunci();
+  lapor(10, 'Membaca dari storan...');
+  const [rMeta, rIsi] = await Promise.all([dbDapat('meta', id), dbDapat('isi', id)]);
+  if (!rMeta || !rIsi) throw ralatPengguna('TIADA_SET', 'Set data tidak dijumpai. Mungkin telah dipadam.');
+  lapor(35, 'Menyahsulit data...');
+  const meta = await nyahsulitJson(rMeta);
+  const bait = await nyahsulit(rIsi);
+  lapor(70, 'Menyusun data...');
+  const isi = JSON.parse(penyahkod.decode(bait));
+  semasa = {
+    kolum: isi.kolum, jenis: isi.jenis, rows: isi.rows, profil: isi.profil,
+    sumber: isi.sumber, sheets: null, sheetAktif: isi.sheetAktif, barisHeader: isi.barisHeader,
+    amaranUmum: isi.amaranUmum || [], bilBarisKosongDiabai: isi.bilBarisKosongDiabai || 0, meta,
+  };
+  mentah = null;
+  lapor(100, 'Siap');
+  return { meta, ringkasan: ringkasan() };
+}
+
+async function padamSetData({ id }) {
+  perluKunci();
+  const db = await bukaDB();
+  const tx = db.transaction(['meta', 'isi'], 'readwrite');
+  tx.objectStore('meta').delete(id);
+  tx.objectStore('isi').delete(id);
+  await selesaiTx(tx);
+  if (semasa && semasa.meta && semasa.meta.id === id) semasa = null;
+  return true;
+}

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Peraturan keselamatan: hanya kod dari folder UHDE sendiri dibenarkan berjalan.
+       Sambungan rangkaian hanya ke alamat https yang pengguna taip sendiri (import URL). -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>UHDE - Universal Data Extractor</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/tema.css">
+  <link rel="stylesheet" href="css/susunatur.css">
+  <link rel="stylesheet" href="css/komponen.css">
+</head>
+<body>
+
+  <!-- ===================== SKRIN KUNCI ===================== -->
+  <div id="skrin-kunci" class="skrin-kunci">
+    <div class="kotak-kunci">
+      <div class="logo">
+        <div class="logo-nama">UH<span>DE</span></div>
+        <div class="logo-tagline">One Application. Multiple Data Sources. Unlimited Possibilities.</div>
+      </div>
+
+      <div id="kunci-memuat"><p class="teks-lembut">Memuatkan...</p></div>
+
+      <!-- Kali pertama: tetapkan kata laluan -->
+      <form id="borang-tetap" class="tersembunyi" autocomplete="off">
+        <h2>Selamat datang</h2>
+        <p class="teks-lembut kecil">Tetapkan kata laluan UHDE. Kata laluan ini mengunci dan menyulitkan semua data yang disimpan dalam browser ini.</p>
+        <label for="kl-baru">Kata laluan baharu (sekurang-kurangnya 8 aksara)</label>
+        <input id="kl-baru" type="password" autocomplete="new-password" required>
+        <label for="kl-sahkan">Taip semula kata laluan</label>
+        <input id="kl-sahkan" type="password" autocomplete="new-password" required>
+        <p class="kecil teks-lembut">Penting: kata laluan yang terlupa <strong>tidak boleh dipulihkan</strong>. Data yang disimpan perlu diimport semula dari fail asal.</p>
+        <div class="ralat-borang" id="ralat-tetap"></div>
+        <button type="submit" class="butang">Tetapkan kata laluan dan masuk</button>
+      </form>
+
+      <!-- Buka kunci -->
+      <form id="borang-buka" class="tersembunyi" autocomplete="off">
+        <h2>UHDE dikunci</h2>
+        <label for="kl-buka">Kata laluan</label>
+        <input id="kl-buka" type="password" autocomplete="current-password" required>
+        <div class="ralat-borang" id="ralat-buka"></div>
+        <button type="submit" class="butang">Buka kunci</button>
+        <a href="#" class="pautan-kecil" id="pautan-lupa">Lupa kata laluan? Padam semua data dan mula semula</a>
+      </form>
+
+      <div id="kunci-tidak-sokong" class="tersembunyi">
+        <h2>Browser tidak disokong</h2>
+        <p id="mesej-tidak-sokong"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== APLIKASI ===================== -->
+  <div id="aplikasi" class="aplikasi tersembunyi">
+    <aside class="sidebar" id="sidebar">
+      <div class="logo">
+        <div class="logo-nama">UH<span>DE</span></div>
+        <div class="logo-tagline">Healthcare Data Intelligence</div>
+      </div>
+      <ul class="nav" id="nav">
+        <li class="nav-tajuk">Utama</li>
+        <li><button data-skrin="dashboard"><span class="ikon">&#9638;</span>Dashboard</button></li>
+        <li><button data-skrin="import"><span class="ikon">&#8679;</span>Data Import</button></li>
+        <li class="nav-tajuk">Analisis</li>
+        <li><button data-skrin="explorer" disabled><span class="ikon">&#9776;</span>Data Explorer<span class="lencana-fasa">Fasa 3</span></button></li>
+        <li><button data-skrin="filter" disabled><span class="ikon">&#9881;</span>Smart Filter<span class="lencana-fasa">Fasa 4</span></button></li>
+        <li><button data-skrin="cleaning" disabled><span class="ikon">&#10003;</span>Data Cleaning<span class="lencana-fasa">Fasa 5</span></button></li>
+        <li><button data-skrin="analytics" disabled><span class="ikon">&#9650;</span>Data Analytics<span class="lencana-fasa">Fasa 6</span></button></li>
+        <li><button data-skrin="comparison" disabled><span class="ikon">&#8644;</span>Data Comparison<span class="lencana-fasa">Fasa 7</span></button></li>
+        <li><button data-skrin="export" disabled><span class="ikon">&#8681;</span>Data Export<span class="lencana-fasa">Fasa 8</span></button></li>
+        <li class="nav-tajuk">Urus</li>
+        <li><button data-skrin="projek" disabled><span class="ikon">&#128193;</span>Projek<span class="lencana-fasa">Fasa 9</span></button></li>
+        <li><button data-skrin="tetapan"><span class="ikon">&#128274;</span>Tetapan &amp; Keselamatan</button></li>
+      </ul>
+      <div class="sidebar-kaki">
+        <button class="butang gelap kecil" id="butang-kunci">&#128274; Kunci sekarang</button>
+        <div>Versi 0.2 (Fasa 2)</div>
+        <div>Data diproses dalam browser ini sahaja.</div>
+      </div>
+    </aside>
+
+    <div class="utama">
+      <header class="bar-atas">
+        <button class="butang kedua kecil butang-menu" id="butang-menu" aria-label="Buka menu">&#9776;</button>
+        <h1 id="tajuk-skrin">Dashboard</h1>
+        <div class="set-aktif" id="set-aktif">Tiada set data aktif</div>
+      </header>
+
+      <main class="kandungan">
+
+        <!-- ---------- DASHBOARD ---------- -->
+        <section id="skrin-dashboard" data-skrin-isi="dashboard">
+          <div class="grid-statistik">
+            <div class="kad-stat"><div class="label">Set data tersimpan</div><div class="nilai" id="stat-bil-set">0</div></div>
+            <div class="kad-stat navy"><div class="label">Jumlah rekod tersimpan</div><div class="nilai" id="stat-jum-rekod">0</div></div>
+            <div class="kad-stat"><div class="label">Ruang storan digunakan</div><div class="nilai" id="stat-storan">-</div><div class="nota" id="stat-storan-nota"></div></div>
+            <div class="kad-stat navy"><div class="label">Keselamatan</div><div class="nilai kecil-nilai"><span class="lencana hijau">Disulitkan</span></div><div class="nota">Kunci automatik selepas 15 minit tidak aktif</div></div>
+          </div>
+
+          <div class="kad">
+            <div class="kepala-seksyen">
+              <h2>Set data tersimpan</h2>
+              <div class="kanan"><button class="butang" data-pergi="import">&#8679; Import data baharu</button></div>
+            </div>
+            <div id="senarai-set-data"></div>
+          </div>
+        </section>
+
+        <!-- ---------- IMPORT ---------- -->
+        <section id="skrin-import" data-skrin-isi="import" class="tersembunyi">
+          <div class="kad" id="panel-pilih-sumber">
+            <div class="tab-bar" role="tablist">
+              <button class="aktif" data-tab="fail" role="tab">Fail dari komputer</button>
+              <button data-tab="url" role="tab">Dari URL / Google Sheets</button>
+            </div>
+
+            <div data-tab-isi="fail">
+              <div class="zon-fail" id="zon-fail" tabindex="0" role="button" aria-label="Pilih fail untuk diimport">
+                <div class="ikon-besar">&#128196;</div>
+                <strong>Seret fail ke sini, atau klik untuk memilih</strong>
+                <div class="teks-lembut kecil">Excel (.xlsx, .xls), CSV (.csv, .txt) atau JSON (.json). Fail dibaca dalam browser ini sahaja.</div>
+              </div>
+              <input type="file" id="input-fail" accept=".xlsx,.xls,.csv,.txt,.json" class="tersembunyi">
+            </div>
+
+            <div data-tab-isi="url" class="tersembunyi">
+              <div class="baris-borang">
+                <label class="lebar">Alamat URL (https)
+                  <input type="url" id="input-url" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off">
+                </label>
+                <button class="butang" id="butang-baca-url">Baca data</button>
+              </div>
+              <ul class="senarai-amaran">
+                <li class="info">Google Sheets hanya boleh dibaca jika dikongsi sebagai <strong>"Anyone with the link"</strong> atau <strong>"Publish to web"</strong>. UHDE tidak akan cuba membuka sheet peribadi.</li>
+                <li>Amaran: sheet yang dikongsi secara terbuka boleh dibaca oleh sesiapa yang ada pautannya. Untuk data yang mengandungi IC atau nama pesakit, lebih selamat muat turun sebagai fail dan import dari komputer.</li>
+                <li class="info">Status: import URL <strong>belum diuji dengan Google Sheets sebenar</strong>. Sila laporkan hasil ujian anda.</li>
+              </ul>
+            </div>
+
+            <div class="baris-borang">
+              <label>Baris tajuk kolum (header) berada di baris
+                <input type="number" id="input-baris-header" min="1" max="50" value="1">
+              </label>
+              <span class="teks-lembut kecil">Tukar jika fail anda ada baris tajuk laporan di atas nama kolum.</span>
+            </div>
+          </div>
+
+          <!-- Hasil bacaan -->
+          <div id="panel-hasil" class="tersembunyi">
+            <div class="kad">
+              <div class="kepala-seksyen">
+                <h2 id="hasil-tajuk">Ringkasan data</h2>
+                <span class="lencana teal" id="hasil-sumber"></span>
+                <div class="kanan" id="kawalan-sheet"></div>
+              </div>
+              <div class="grid-statistik" id="hasil-statistik"></div>
+              <h3>Perkara yang perlu diberi perhatian</h3>
+              <ul class="senarai-amaran" id="hasil-amaran"></ul>
+            </div>
+
+            <div class="kad">
+              <div class="kepala-seksyen">
+                <h2>Kolum dan jenis data</h2>
+                <span class="teks-lembut kecil">Jenis diteka secara automatik. Tukar jika salah. Kolum IC sentiasa disimpan sebagai teks.</span>
+              </div>
+              <div class="bekas-jadual" id="jadual-kolum"></div>
+            </div>
+
+            <div class="kad">
+              <div class="kepala-seksyen">
+                <h2>Preview 20 rekod pertama</h2>
+              </div>
+              <div class="bekas-jadual" id="jadual-preview"></div>
+            </div>
+
+            <div class="kad" id="panel-simpan">
+              <h2>Simpan set data</h2>
+              <p class="teks-lembut kecil">Data akan disulitkan dan disimpan dalam browser ini. Data asal dalam fail anda tidak diubah.</p>
+              <div class="baris-borang">
+                <label class="lebar">Nama set data
+                  <input type="text" id="input-nama-set" maxlength="80" placeholder="contoh: DM Database Disember 2026">
+                </label>
+                <button class="butang" id="butang-simpan">Simpan set data</button>
+                <button class="butang kedua" id="butang-batal">Batal</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- TETAPAN ---------- -->
+        <section id="skrin-tetapan" data-skrin-isi="tetapan" class="tersembunyi">
+          <div class="kad">
+            <h2>Keselamatan</h2>
+            <ul class="senarai-amaran">
+              <li class="hijau">Semua set data disulitkan (AES-GCM 256-bit) dengan kunci yang dijana daripada kata laluan anda.</li>
+              <li class="hijau">UHDE tidak menghantar data ke AI, server atau perkhidmatan luar. Tiada analitik penggunaan.</li>
+              <li class="info">UHDE dikunci secara automatik selepas 15 minit tidak aktif.</li>
+              <li>Kata laluan yang terlupa tidak boleh dipulihkan. Simpan fail asal anda di tempat selamat.</li>
+            </ul>
+            <p><button class="butang kedua" id="butang-kunci-2">&#128274; Kunci sekarang</button></p>
+          </div>
+          <div class="kad">
+            <h2>Storan</h2>
+            <p id="tetapan-storan" class="teks-lembut"></p>
+          </div>
+          <div class="kad">
+            <h2>Padam semua data</h2>
+            <p>Memadam semua set data, tetapan dan kata laluan UHDE dalam browser ini. Fail asal dalam komputer anda tidak terjejas. Tindakan ini tidak boleh dibatalkan.</p>
+            <button class="butang bahaya" id="butang-padam-semua">Padam semua data UHDE</button>
+          </div>
+        </section>
+
+        <!-- ---------- AKAN DATANG ---------- -->
+        <section id="skrin-akan-datang" data-skrin-isi="akan-datang" class="tersembunyi">
+          <div class="kad akan-datang">
+            <div class="ikon-besar">&#128679;</div>
+            <h2>Modul ini akan dibina dalam fasa akan datang</h2>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ===================== DIALOG & MESEJ ===================== -->
+  <dialog class="dialog" id="dialog">
+    <form method="dialog">
+      <div class="dialog-isi">
+        <h2 id="dialog-tajuk"></h2>
+        <p id="dialog-mesej"></p>
+        <div id="dialog-pengesahan" class="tersembunyi">
+          <label for="dialog-input" class="kecil">Taip <strong id="dialog-perkataan"></strong> untuk mengesahkan</label>
+          <input id="dialog-input" type="text" autocomplete="off">
+        </div>
+      </div>
+      <div class="dialog-butang">
+        <button class="butang kedua" value="batal" id="dialog-batal">Batal</button>
+        <button class="butang" value="ok" id="dialog-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="lapisan-loading tersembunyi" id="loading" role="status" aria-live="polite">
+    <div class="kotak-loading">
+      <div class="pemusing"></div>
+      <div id="loading-mesej"><strong>Sedang memproses...</strong></div>
+      <div class="bar-kemajuan" id="loading-bar-bekas"><div id="loading-bar"></div></div>
+      <div class="kecil teks-lembut" id="loading-peratus"></div>
+    </div>
+  </div>
+
+  <div class="bekas-toast" id="bekas-toast" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

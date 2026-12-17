@@ -1,0 +1,32 @@
+# UHDE - Universal Data Extractor
+
+One Application. Multiple Data Sources. Unlimited Possibilities.
+
+## Cara membuka
+UHDE mesti dibuka melalui alamat web (contoh GitHub Pages), bukan dengan klik dua kali pada index.html.
+Gunakan Google Chrome atau Microsoft Edge versi terkini.
+
+## Keselamatan
+- Semua data diproses dan disimpan dalam browser anda sahaja, disulitkan dengan kata laluan anda.
+- Tiada data dihantar kepada AI, server atau perkhidmatan luar.
+- Kata laluan yang terlupa tidak boleh dipulihkan.
+- JANGAN letak fail data pesakit sebenar dalam folder ini atau dalam GitHub.
+
+## Senarai perubahan
+### Versi 0.2 (Fasa 2) - 17/12/2026
+- Teras aplikasi: sidebar, dashboard, kunci kata laluan, penyulitan AES-GCM, kunci automatik 15 minit, padam set data, padam semua data.
+- Modul Data Import: Excel (.xlsx, .xls), CSV (.csv, .txt), JSON (.json), URL dan Google Sheets.
+- Pengesanan jenis kolum (Teks, Nombor, Tarikh, No. IC, Kategori), kolum kosong, amaran IC rosak, format tarikh berbeza.
+
+## Status sumber data
+| Sumber | Status |
+| --- | --- |
+| Excel .xlsx | Diuji (100,150 rekod data palsu) |
+| CSV (koma, titik koma, UTF-8, Windows-1252) | Diuji (100,150 rekod data palsu) |
+| JSON (senarai rekod, bersarang) | Diuji (200 rekod data palsu) |
+| Excel .xls (format lama) | Belum diuji |
+| Google Sheets / URL | Belum diuji dengan sumber sebenar |
+
+## Library pihak ketiga (dalam folder lib/, tidak diubah)
+- SheetJS Community Edition 0.20.3 (Apache 2.0) - https://sheetjs.com
+- PapaParse 5.7.2 (MIT) - https://www.papaparse.com
