@@ -69,7 +69,7 @@
         <li><button data-skrin="import"><span class="ikon">&#8679;</span>Data Import</button></li>
         <li class="nav-tajuk">Analisis</li>
         <li><button data-skrin="explorer"><span class="ikon">&#9776;</span>Data Explorer</button></li>
-        <li><button data-skrin="filter" disabled><span class="ikon">&#9881;</span>Smart Filter<span class="lencana-fasa">Fasa 4</span></button></li>
+        <li><button data-skrin="filter"><span class="ikon">&#9881;</span>Smart Filter</button></li>
         <li><button data-skrin="cleaning" disabled><span class="ikon">&#10003;</span>Data Cleaning<span class="lencana-fasa">Fasa 5</span></button></li>
         <li><button data-skrin="analytics" disabled><span class="ikon">&#9650;</span>Data Analytics<span class="lencana-fasa">Fasa 6</span></button></li>
         <li><button data-skrin="comparison" disabled><span class="ikon">&#8644;</span>Data Comparison<span class="lencana-fasa">Fasa 7</span></button></li>
@@ -80,7 +80,7 @@
       </ul>
       <div class="sidebar-kaki">
         <button class="butang gelap kecil" id="butang-kunci">&#128274; Kunci sekarang</button>
-        <div>Versi 0.3 (Fasa 3)</div>
+        <div>Versi 0.4 (Fasa 4)</div>
         <div>Data diproses dalam browser ini sahaja.</div>
       </div>
     </aside>
@@ -242,6 +242,13 @@
               </div>
             </div>
 
+            <div class="banner-tapisan tersembunyi" id="exp-tapisan" role="status">
+              <span class="ikon-tapisan" aria-hidden="true">&#9881;</span>
+              <div class="banner-teks"><strong>Tapisan aktif:</strong> <span id="exp-tapisan-teks"></span></div>
+              <button class="butang kecil kedua" data-pergi="filter">Ubah tapisan</button>
+              <button class="butang kecil kedua" id="exp-tapisan-buang">Buang tapisan</button>
+            </div>
+
             <div class="kad">
               <div class="info-jadual">
                 <span id="exp-info"></span>
@@ -256,6 +263,63 @@
                 <button class="butang kedua kecil" data-hal="akhir" aria-label="Halaman akhir">&raquo;</button>
               </div>
               <p class="kecil teks-lembut">Klik tajuk kolum untuk menyusun (naik, turun, asal). Klik satu baris untuk melihat butiran rekod.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- SMART FILTER (Fasa 4) ---------- -->
+        <section id="skrin-filter" data-skrin-isi="filter" class="tersembunyi">
+          <div class="kad" id="ft-tiada">
+            <div class="kosong-besar">
+              <div class="ikon-besar">&#9881;</div>
+              <p>Buka satu set data dahulu di Data Explorer, kemudian kembali ke sini untuk menapis.</p>
+              <button class="butang" data-pergi="explorer">Pergi ke Data Explorer</button>
+            </div>
+          </div>
+
+          <div id="ft-utama" class="tersembunyi">
+            <div class="kad">
+              <div class="kepala-seksyen">
+                <h2>Bina tapisan</h2>
+                <span class="lencana teal" id="ft-nama-set"></span>
+              </div>
+              <ul class="senarai-amaran">
+                <li class="info"><strong>DAN</strong> bermaksud semua syarat mesti benar. <strong>ATAU</strong> bermaksud cukup salah satu syarat benar. Data asal tidak berubah: tapisan hanya memilih rekod yang dipaparkan.</li>
+              </ul>
+              <div class="ft-gabung-atas tersembunyi" id="ft-gabung-atas">
+                Rekod mesti memenuhi
+                <select id="ft-gabung" aria-label="Cara menggabungkan kumpulan">
+                  <option value="dan">SEMUA kumpulan di bawah (DAN)</option>
+                  <option value="atau">MANA-MANA kumpulan di bawah (ATAU)</option>
+                </select>
+              </div>
+              <div id="ft-kumpulan"></div>
+              <button class="butang kedua" id="ft-tambah-kumpulan">+ Tambah kumpulan syarat</button>
+            </div>
+
+            <div class="kad ft-hasil">
+              <div class="ft-kiraan" aria-live="polite">
+                <span class="ft-kiraan-nombor" id="ft-kiraan-nombor">-</span>
+                <span id="ft-kiraan-teks" class="teks-lembut"></span>
+              </div>
+              <p id="ft-ringkasan" class="ft-ringkasan"></p>
+              <div class="ft-petunjuk" id="ft-petunjuk"></div>
+              <div class="baris-borang">
+                <button class="butang" id="ft-guna">Guna tapisan &amp; papar dalam Explorer</button>
+                <button class="butang kedua" id="ft-kosongkan">Kosongkan pembina</button>
+                <button class="butang kedua tersembunyi" id="ft-buang">Buang tapisan aktif</button>
+              </div>
+              <div class="baris-borang">
+                <label class="lebar">Simpan tapisan ini untuk digunakan semula
+                  <input type="text" id="ft-nama-tapisan" maxlength="80" placeholder="contoh: DM tidak terkawal (HbA1c &gt; 10)">
+                </label>
+                <button class="butang kedua" id="ft-simpan">Simpan tapisan</button>
+              </div>
+            </div>
+
+            <div class="kad">
+              <h2>Tapisan tersimpan untuk set data ini</h2>
+              <div id="ft-tersimpan"></div>
             </div>
           </div>
         </section>

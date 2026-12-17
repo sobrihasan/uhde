@@ -7,11 +7,13 @@ import * as stor from './teras/stor.js';
 import { dapat, tetap, dengar } from './teras/keadaan.js';
 import * as modulImport from './modul/import.js';
 import * as modulExplorer from './modul/explorer.js';
+import * as modulFilter from './modul/filter.js';
 
 const TAJUK = {
   dashboard: 'Dashboard',
   import: 'Data Import',
   explorer: 'Data Explorer',
+  filter: 'Smart Filter',
   tetapan: 'Tetapan & Keselamatan',
 };
 
@@ -97,6 +99,7 @@ async function masukAplikasi() {
   stor.mintaStoranKekal();
   modulImport.mula({ pergiKe, kemaskiniDashboard });
   modulExplorer.mula({ pergiKe, paparRingkasan });
+  modulFilter.mula({ pergiKe, muatSemulaExplorer: () => modulExplorer.masuk() });
   pergiKe('dashboard');
 }
 
@@ -116,6 +119,7 @@ function pergiKe(skrin) {
   if (skrin === 'dashboard') kemaskiniDashboard();
   if (skrin === 'tetapan') kemaskiniTetapan();
   if (skrin === 'explorer') modulExplorer.masuk();
+  if (skrin === 'filter') modulFilter.masuk();
   window.scrollTo(0, 0);
 }
 

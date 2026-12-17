@@ -62,6 +62,15 @@ const ARAHAN = {
     perluSetAktif();
     return { meta: semasa.meta, ringkasan: ringkasan() };
   },
+  // Fasa 4: Smart Filter
+  nilaiUnik,
+  kiraTapisan,
+  gunaTapisan,
+  buangTapisan: async () => { perluSetAktif(); semasa.tapisan = null; return true; },
+  tapisanAktif: async () => { perluSetAktif(); return semasa.tapisan ? { def: semasa.tapisan.def, ringkasan: semasa.tapisan.ringkasan, jumlah: semasa.tapisan.indeks.length, jumlahAsal: semasa.rows.length } : null; },
+  senaraiTapisan,
+  simpanTapisan,
+  padamTapisan,
   setAktif: async () => {
     perluKunci();
     if (!semasa || !semasa.meta) return null;
@@ -841,9 +850,10 @@ async function bukaSetData({ id }, lapor) {
 async function padamSetData({ id }) {
   perluKunci();
   const db = await bukaDB();
-  const tx = db.transaction(['meta', 'isi'], 'readwrite');
+  const tx = db.transaction(['meta', 'isi', 'tetapan'], 'readwrite');
   tx.objectStore('meta').delete(id);
   tx.objectStore('isi').delete(id);
+  tx.objectStore('tetapan').delete('tapisan:' + id); // tapisan tersimpan (Fasa 4)
   await selesaiTx(tx);
   if (semasa && semasa.meta && semasa.meta.id === id) semasa = null;
   return true;
@@ -899,8 +909,8 @@ const BULAN_NOMBOR = { jan: 1, feb: 2, mac: 3, mar: 3, apr: 4, mei: 5, may: 5, j
 function nilaiTarikh(t) {
   if (!t) return NaN;
   let m, y, mo, d;
-  if ((m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(t))) { y = +m[1]; mo = +m[2]; d = +m[3]; return y * 1e4 + mo * 100 + d + (m[4] ? (+m[4] * 60 + +m[5]) / 1e4 : 0); }
-  if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})(?: (\d{1,2}):(\d{2}))?/.exec(t))) {
+  if ((m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?(?![\d])/.exec(t))) { y = +m[1]; mo = +m[2]; d = +m[3]; return y * 1e4 + mo * 100 + d + (m[4] ? (+m[4] * 60 + +m[5]) / 1e4 : 0); }
+  if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?:\s+(\d{1,2}):(\d{2}))?(?::\d{2})?(?:\s*[AaPp][Mm])?$/.exec(t))) {
     d = +m[1]; mo = +m[2]; y = +m[3];
     if (m[3].length === 2) y += y <= 30 ? 2000 : 1900;
     return y * 1e4 + mo * 100 + d + (m[4] ? (+m[4] * 60 + +m[5]) / 1e4 : 0);
@@ -925,25 +935,34 @@ async function explorerHalaman({ carian = '', kolumCarian = -1, susunKolum = -1,
   susunKolum = Number.isInteger(susunKolum) && susunKolum >= 0 && susunKolum < bilKolum ? susunKolum : -1;
   const arah = susunArah === 'turun' ? -1 : 1;
   const kunciCarian = JSON.stringify([istilah, kolumCarian]);
-  const kunciSusun = JSON.stringify([kunciCarian, susunKolum, arah]);
+  // Fasa 4: jika tapisan aktif, carian hanya dalam rekod yang lulus tapisan
+  const asas = semasa.tapisan ? semasa.tapisan.indeks : null;
+  const versiTapisan = semasa.tapisan ? semasa.tapisan.versi : 0;
+  const kunciSusun = JSON.stringify([kunciCarian, susunKolum, arah, versiTapisan]);
+  const bilAsas = asas ? asas.length : rows.length;
 
   if (c.kunciSusun !== kunciSusun || !c.indeks) {
     // 1. Carian
     let indeks;
     if (!istilah.length) {
-      indeks = new Int32Array(rows.length);
-      for (let i = 0; i < rows.length; i++) indeks[i] = i;
+      if (asas) indeks = asas;
+      else {
+        indeks = new Int32Array(rows.length);
+        for (let i = 0; i < rows.length; i++) indeks[i] = i;
+      }
     } else {
       const sepadan = [];
       if (kolumCarian === -1) {
         if (!c.indeksCarian) c.indeksCarian = binaIndeksCarian(rows);
         const ic = c.indeksCarian;
-        outer: for (let i = 0; i < ic.length; i++) {
+        outer: for (let n = 0; n < bilAsas; n++) {
+          const i = asas ? asas[n] : n;
           for (const t of istilah) if (!ic[i].includes(t)) continue outer;
           sepadan.push(i);
         }
       } else {
-        outer2: for (let i = 0; i < rows.length; i++) {
+        outer2: for (let n = 0; n < bilAsas; n++) {
+          const i = asas ? asas[n] : n;
           const v = rows[i][kolumCarian].toLowerCase();
           for (const t of istilah) if (!v.includes(t)) continue outer2;
           sepadan.push(i);
@@ -986,7 +1005,7 @@ async function explorerHalaman({ carian = '', kolumCarian = -1, susunKolum = -1,
     const i = c.indeks[p];
     baris.push({ indeks: i, kedudukan: p, nilai: kol.map(j => rows[i][j]) });
   }
-  return { jumlah, jumlahAsal: rows.length, halaman: hal, bilHalaman, saizHalaman: saiz, baris };
+  return { jumlah, jumlahAsal: rows.length, jumlahTapisan: semasa.tapisan ? bilAsas : null, ringkasanTapisan: semasa.tapisan ? semasa.tapisan.ringkasan : null, halaman: hal, bilHalaman, saizHalaman: saiz, baris };
 }
 
 /** Butiran satu rekod. kedudukan = kedudukan dalam hasil carian semasa (untuk butang sebelum/seterusnya). */
@@ -1001,4 +1020,252 @@ async function explorerRekod({ kedudukan }) {
     kedudukan: p, jumlah: c.indeks.length, indeks: i,
     medan: semasa.kolum.map((nama, j) => ({ nama, jenis: semasa.jenis[j], nilai: semasa.rows[i][j] })),
   };
+}
+
+// ======================= FASA 4: SMART FILTER =======================
+// Tapisan dibina tanpa kod: kumpulan syarat, digabung dengan DAN (semua mesti benar)
+// atau ATAU (cukup satu benar). Kolum dirujuk dengan nama supaya tapisan tersimpan
+// masih boleh digunakan selepas set data diimport semula.
+
+const OPERATOR = {
+  sama: 'sama dengan', tidak_sama: 'tidak sama dengan', mengandungi: 'mengandungi', tidak_mengandungi: 'tidak mengandungi',
+  bermula: 'bermula dengan', berakhir: 'berakhir dengan', salah_satu: 'salah satu daripada', bukan_salah_satu: 'bukan daripada',
+  kosong: 'kosong', tidak_kosong: 'tidak kosong',
+  lebih: '>', lebih_sama: '\u2265', kurang: '<', kurang_sama: '\u2264', antara: 'antara',
+  pada: 'pada', sebelum: 'sebelum', selepas: 'selepas', antara_tarikh: 'antara',
+  nom_sama: '=', nom_tidak_sama: '\u2260',
+};
+const OP_TANPA_NILAI = new Set(['kosong', 'tidak_kosong']);
+const OP_SENARAI = new Set(['salah_satu', 'bukan_salah_satu']);
+const OP_NOMBOR = new Set(['nom_sama', 'nom_tidak_sama', 'lebih', 'lebih_sama', 'kurang', 'kurang_sama', 'antara']);
+const OP_TARIKH = new Set(['pada', 'sebelum', 'selepas', 'antara_tarikh']);
+
+let versiTapisanSeterus = 1;
+
+function keNombor(v) {
+  const t = String(v).trim().replace(/,/g, '');
+  if (t === '') return NaN;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+function tarikhInput(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+  return m ? (+m[1]) * 1e4 + (+m[2]) * 100 + (+m[3]) : NaN;
+}
+
+function formatTarikhPapar(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v);
+}
+
+/** Semak dan tukar definisi tapisan kepada fungsi. Ralat menyebut nombor kumpulan dan syarat. */
+function susunTapisan(def) {
+  if (!def || !Array.isArray(def.kumpulan)) throw ralatPengguna('TAPISAN_TIDAK_SAH', 'Tapisan tidak sah.');
+  const indeksKolum = new Map(semasa.kolum.map((k, j) => [k, j]));
+  const kumpulan = [];
+  const ringkasanKumpulan = [];
+  def.kumpulan.forEach((kp, gi) => {
+    const fungsi = [];
+    const teks = [];
+    (kp.syarat || []).forEach((sy, si) => {
+      const tempat = `Kumpulan ${gi + 1}, syarat ${si + 1}`;
+      const j = indeksKolum.get(sy.kolum);
+      if (j === undefined) throw ralatPengguna('TAPISAN_KOLUM', `${tempat}: kolum "${sy.kolum || ''}" tidak wujud dalam set data ini. Sila pilih kolum.`);
+      const op = sy.op;
+      if (!OPERATOR[op]) throw ralatPengguna('TAPISAN_OP', `${tempat}: sila pilih jenis syarat.`);
+      const f = binaSyarat(j, op, sy, tempat);
+      fungsi.push(f);
+      teks.push(ringkasanSyarat(sy));
+    });
+    if (fungsi.length) {
+      kumpulan.push({ atau: kp.gabung === 'atau', fungsi });
+      ringkasanKumpulan.push(teks.length > 1 ? `(${teks.join(kp.gabung === 'atau' ? ' ATAU ' : ' DAN ')})` : teks[0]);
+    }
+  });
+  if (!kumpulan.length) throw ralatPengguna('TAPISAN_KOSONG', 'Tambah sekurang-kurangnya satu syarat.');
+  const atau = def.gabung === 'atau';
+  return {
+    atau, kumpulan,
+    ringkasan: ringkasanKumpulan.join(atau ? ' ATAU ' : ' DAN '),
+  };
+}
+
+function binaSyarat(j, op, sy, tempat) {
+  if (op === 'kosong') return (r) => r[j].trim() === '';
+  if (op === 'tidak_kosong') return (r) => r[j].trim() !== '';
+
+  if (OP_SENARAI.has(op)) {
+    const senarai = Array.isArray(sy.senarai) ? sy.senarai.map(String) : [];
+    if (!senarai.length) throw ralatPengguna('TAPISAN_NILAI', `${tempat}: pilih sekurang-kurangnya satu nilai.`);
+    const set = new Set(senarai);
+    return op === 'salah_satu' ? (r) => set.has(r[j].trim()) : (r) => !set.has(r[j].trim());
+  }
+
+  if (OP_NOMBOR.has(op)) {
+    const a = keNombor(sy.nilai);
+    if (Number.isNaN(a)) throw ralatPengguna('TAPISAN_NILAI', `${tempat}: masukkan nombor yang sah.`);
+    let b = NaN;
+    if (op === 'antara') {
+      b = keNombor(sy.nilai2);
+      if (Number.isNaN(b)) throw ralatPengguna('TAPISAN_NILAI', `${tempat}: masukkan nombor kedua yang sah.`);
+    }
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    const banding = {
+      nom_sama: (x) => x === a, nom_tidak_sama: (x) => x !== a,
+      lebih: (x) => x > a, lebih_sama: (x) => x >= a, kurang: (x) => x < a, kurang_sama: (x) => x <= a,
+      antara: (x) => x >= lo && x <= hi,
+    }[op];
+    return (r) => { const x = keNombor(r[j]); return !Number.isNaN(x) && banding(x); };
+  }
+
+  if (OP_TARIKH.has(op)) {
+    const a = tarikhInput(sy.nilai);
+    if (Number.isNaN(a)) throw ralatPengguna('TAPISAN_NILAI', `${tempat}: pilih tarikh.`);
+    let b = NaN;
+    if (op === 'antara_tarikh') {
+      b = tarikhInput(sy.nilai2);
+      if (Number.isNaN(b)) throw ralatPengguna('TAPISAN_NILAI', `${tempat}: pilih tarikh kedua.`);
+    }
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    const banding = {
+      pada: (x) => x === a, sebelum: (x) => x < a, selepas: (x) => x > a, antara_tarikh: (x) => x >= lo && x <= hi,
+    }[op];
+    return (r) => { const x = Math.floor(nilaiTarikh(r[j].trim())); return !Number.isNaN(x) && banding(x); };
+  }
+
+  // Syarat teks (tidak peka huruf besar/kecil, ruang di hujung diabaikan)
+  const nilai = String(sy.nilai ?? '').trim().toLowerCase();
+  if (!nilai) throw ralatPengguna('TAPISAN_NILAI', `${tempat}: masukkan nilai.`);
+  switch (op) {
+    case 'sama': return (r) => r[j].trim().toLowerCase() === nilai;
+    case 'tidak_sama': return (r) => r[j].trim().toLowerCase() !== nilai;
+    case 'mengandungi': return (r) => r[j].toLowerCase().includes(nilai);
+    case 'tidak_mengandungi': return (r) => !r[j].toLowerCase().includes(nilai);
+    case 'bermula': return (r) => r[j].trim().toLowerCase().startsWith(nilai);
+    case 'berakhir': return (r) => r[j].trim().toLowerCase().endsWith(nilai);
+    default: throw ralatPengguna('TAPISAN_OP', `${tempat}: jenis syarat tidak sah.`);
+  }
+}
+
+function ringkasanSyarat(sy) {
+  const op = OPERATOR[sy.op] || sy.op;
+  if (OP_TANPA_NILAI.has(sy.op)) return `${sy.kolum} ${op}`;
+  if (OP_SENARAI.has(sy.op)) {
+    const s = sy.senarai || [];
+    const papar = s.slice(0, 5).map(v => `"${v}"`).join(', ') + (s.length > 5 ? ` dan ${s.length - 5} lagi` : '');
+    return `${sy.kolum} ${op}: ${papar}`;
+  }
+  if (OP_TARIKH.has(sy.op)) {
+    return sy.op === 'antara_tarikh'
+      ? `${sy.kolum} antara ${formatTarikhPapar(sy.nilai)} dan ${formatTarikhPapar(sy.nilai2)}`
+      : `${sy.kolum} ${op} ${formatTarikhPapar(sy.nilai)}`;
+  }
+  if (sy.op === 'antara') return `${sy.kolum} antara ${sy.nilai} dan ${sy.nilai2}`;
+  if (OP_NOMBOR.has(sy.op)) return `${sy.kolum} ${op} ${sy.nilai}`;
+  return `${sy.kolum} ${op} "${sy.nilai}"`;
+}
+
+function jalankanTapisan(t) {
+  const rows = semasa.rows;
+  const keluar = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    let lulus;
+    if (t.atau) {
+      lulus = false;
+      for (const k of t.kumpulan) { if (lulusKumpulan(k, r)) { lulus = true; break; } }
+    } else {
+      lulus = true;
+      for (const k of t.kumpulan) { if (!lulusKumpulan(k, r)) { lulus = false; break; } }
+    }
+    if (lulus) keluar.push(i);
+  }
+  return Int32Array.from(keluar);
+}
+
+function lulusKumpulan(k, r) {
+  if (k.atau) { for (const f of k.fungsi) if (f(r)) return true; return false; }
+  for (const f of k.fungsi) if (!f(r)) return false;
+  return true;
+}
+
+async function kiraTapisan({ def }) {
+  perluSetAktif();
+  const t = susunTapisan(def);
+  const indeks = jalankanTapisan(t);
+  return { jumlah: indeks.length, jumlahAsal: semasa.rows.length, ringkasan: t.ringkasan };
+}
+
+async function gunaTapisan({ def }) {
+  perluSetAktif();
+  const t = susunTapisan(def);
+  const indeks = jalankanTapisan(t);
+  semasa.tapisan = { def, indeks, ringkasan: t.ringkasan, versi: versiTapisanSeterus++ };
+  return { jumlah: indeks.length, jumlahAsal: semasa.rows.length, ringkasan: t.ringkasan };
+}
+
+/** Senarai nilai dalam satu kolum dengan bilangan, untuk pilihan "adalah salah satu". */
+async function nilaiUnik({ kolum }) {
+  perluSetAktif();
+  const j = semasa.kolum.indexOf(kolum);
+  if (j < 0) throw ralatPengguna('TAPISAN_KOLUM', 'Kolum tidak dijumpai.');
+  if (!semasa.cacheUnik) semasa.cacheUnik = new Map();
+  if (semasa.cacheUnik.has(j)) return semasa.cacheUnik.get(j);
+  const kira = new Map();
+  let bilKosong = 0;
+  for (const r of semasa.rows) {
+    const v = r[j].trim();
+    if (v === '') { bilKosong++; continue; }
+    kira.set(v, (kira.get(v) || 0) + 1);
+  }
+  const semua = [...kira.entries()].sort((a, b) => b[1] - a[1] || pengumpul.compare(a[0], b[0]));
+  const hasil = { nilai: semua.slice(0, 500).map(([v, n]) => ({ v, n })), jumlahUnik: semua.length, bilKosong };
+  semasa.cacheUnik.set(j, hasil);
+  return hasil;
+}
+
+// ---------------- Tapisan tersimpan (disulitkan, satu senarai bagi setiap set data) ----------------
+
+async function bacaSenaraiTapisan(idSet) {
+  const r = await dbDapat('tetapan', 'tapisan:' + idSet);
+  if (!r) return [];
+  try { return await nyahsulitJson(r); } catch { return []; }
+}
+
+async function tulisSenaraiTapisan(idSet, senarai) {
+  const s = await sulitJson(senarai);
+  await dbSimpan('tetapan', { id: 'tapisan:' + idSet, iv: s.iv, data: s.data });
+}
+
+async function senaraiTapisan() {
+  perluSetAktif();
+  const senarai = await bacaSenaraiTapisan(semasa.meta.id);
+  const ada = new Set(semasa.kolum);
+  return senarai.map(t => {
+    let ringkasan = '';
+    try { ringkasan = t.def.kumpulan.map(k => (k.syarat || []).map(ringkasanSyarat).join(k.gabung === 'atau' ? ' ATAU ' : ' DAN ')).filter(Boolean).join(t.def.gabung === 'atau' ? ' | ATAU | ' : ' | DAN | '); } catch { /* abaikan */ }
+    const hilang = t.def.kumpulan.flatMap(k => (k.syarat || []).map(s => s.kolum)).filter(k => !ada.has(k));
+    return { ...t, ringkasan, kolumHilang: [...new Set(hilang)] };
+  });
+}
+
+async function simpanTapisan({ nama, def }) {
+  perluSetAktif();
+  nama = String(nama || '').trim().slice(0, 80);
+  if (!nama) throw ralatPengguna('TIADA_NAMA', 'Sila beri nama tapisan.');
+  susunTapisan(def); // pastikan sah sebelum disimpan
+  const senarai = await bacaSenaraiTapisan(semasa.meta.id);
+  const sedia = senarai.find(t => t.nama.toLowerCase() === nama.toLowerCase());
+  if (sedia) { sedia.def = def; sedia.dikemaskini = new Date().toISOString(); }
+  else senarai.push({ id: crypto.randomUUID(), nama, def, dicipta: new Date().toISOString() });
+  await tulisSenaraiTapisan(semasa.meta.id, senarai);
+  return { diganti: !!sedia };
+}
+
+async function padamTapisan({ id }) {
+  perluSetAktif();
+  const senarai = (await bacaSenaraiTapisan(semasa.meta.id)).filter(t => t.id !== id);
+  await tulisSenaraiTapisan(semasa.meta.id, senarai);
+  return true;
 }

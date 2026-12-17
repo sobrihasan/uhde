@@ -13,6 +13,13 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 - JANGAN letak fail data pesakit sebenar dalam folder ini atau dalam GitHub.
 
 ## Senarai perubahan
+### Versi 0.4 (Fasa 4) - 17/12/2026
+- Modul Smart Filter: bina tapisan tanpa kod dengan kumpulan syarat, DAN/ATAU di dalam kumpulan dan antara kumpulan.
+- Syarat ikut jenis kolum: teks (mengandungi, sama dengan, bermula/berakhir dengan), senarai nilai dengan bilangan, nombor (>, >=, <, <=, antara), tarikh (pada, sebelum, selepas, antara), kosong/tidak kosong.
+- Kiraan rekod sepadan dikemas kini secara langsung. Tapisan tersimpan disulitkan dan dipadam bersama set data.
+- Data Explorer menunjukkan tapisan aktif dan carian hanya dalam rekod yang lulus tapisan.
+- Pembetulan: tarikh DD/MM/YYYY kini disusun dengan betul (sebelum ini tahun dibaca tidak lengkap semasa menyusun).
+
 ### Versi 0.3 (Fasa 3) - 17/12/2026
 - Modul Data Explorer: jadual semua rekod dengan carian (semua kolum atau satu kolum, beberapa perkataan), susunan ikut jenis data (nombor, tarikh, teks; sel kosong di bawah), pagination 25/50/100/200, pilih/sembunyi/susun kolum, butiran rekod dengan butang sebelum/seterusnya.
 - Selepas simpan set data atau klik Buka di Dashboard, UHDE terus ke Data Explorer.

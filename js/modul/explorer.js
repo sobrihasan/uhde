@@ -198,6 +198,10 @@ function paparJadual(h) {
   document.getElementById('exp-info').textContent =
     `Memaparkan ${nombor(mula)} hingga ${nombor(akhir)} daripada ${nombor(h.jumlah)} rekod${ditapis}` +
     (kol.length < set.kolum.length ? ` \u00b7 ${kol.length} daripada ${set.kolum.length} kolum` : '');
+  // Fasa 4: papar tapisan aktif
+  document.getElementById('exp-tapisan').classList.toggle('tersembunyi', !h.ringkasanTapisan);
+  document.getElementById('exp-tapisan-teks').textContent = h.ringkasanTapisan
+    ? `${h.ringkasanTapisan} (${nombor(h.jumlahTapisan)} rekod)` : '';
   document.getElementById('exp-halaman').value = h.halaman;
   document.getElementById('exp-halaman').max = h.bilHalaman;
   document.getElementById('exp-bil-halaman').textContent = nombor(h.bilHalaman);
