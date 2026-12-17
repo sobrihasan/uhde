@@ -10,9 +10,9 @@
   <meta name="referrer" content="no-referrer">
   <title>UHDE - Universal Data Extractor</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/tema.css?v=0.7">
-  <link rel="stylesheet" href="css/susunatur.css?v=0.7">
-  <link rel="stylesheet" href="css/komponen.css?v=0.7">
+  <link rel="stylesheet" href="css/tema.css?v=0.8">
+  <link rel="stylesheet" href="css/susunatur.css?v=0.8">
+  <link rel="stylesheet" href="css/komponen.css?v=0.8">
 </head>
 <body>
 
@@ -73,14 +73,14 @@
         <li><button data-skrin="cleaning"><span class="ikon">&#10003;</span>Data Cleaning</button></li>
         <li><button data-skrin="analytics"><span class="ikon">&#9650;</span>Data Analytics</button></li>
         <li><button data-skrin="comparison"><span class="ikon">&#8644;</span>Data Comparison</button></li>
-        <li><button data-skrin="export" disabled><span class="ikon">&#8681;</span>Data Export<span class="lencana-fasa">Fasa 8</span></button></li>
+        <li><button data-skrin="export"><span class="ikon">&#8681;</span>Data Export</button></li>
         <li class="nav-tajuk">Urus</li>
         <li><button data-skrin="projek" disabled><span class="ikon">&#128193;</span>Projek<span class="lencana-fasa">Fasa 9</span></button></li>
         <li><button data-skrin="tetapan"><span class="ikon">&#128274;</span>Tetapan &amp; Keselamatan</button></li>
       </ul>
       <div class="sidebar-kaki">
         <button class="butang gelap kecil" id="butang-kunci">&#128274; Kunci sekarang</button>
-        <div>Versi 0.7 (Fasa 7)</div>
+        <div>Versi 0.8 (Fasa 8)</div>
         <div>Data diproses dalam browser ini sahaja.</div>
       </div>
     </aside>
@@ -644,6 +644,131 @@
           </div>
         </section>
 
+        <!-- ---------- DATA EXPORT (Fasa 8) ---------- -->
+        <section id="skrin-export" data-skrin-isi="export" class="tersembunyi">
+          <div class="kad">
+            <div class="kepala-seksyen">
+              <h2>Eksport</h2>
+              <span class="lencana teal" id="ek-nama-set">Tiada set data dibuka</span>
+            </div>
+            <ul class="senarai-amaran">
+              <li class="merah"><strong>Penting:</strong> fail yang dimuat turun TIDAK disulitkan dan tidak dilindungi kata laluan UHDE. Simpan dalam folder yang selamat, jangan hantar melalui saluran awam, dan padam apabila tidak diperlukan lagi.</li>
+              <li class="info">Fail dibina dalam browser ini sahaja. Tiada data dihantar ke mana-mana server.</li>
+            </ul>
+            <div id="ek-tiada-set" class="baris-borang tersembunyi">
+              <select id="ek-pilih-set" aria-label="Pilih set data"></select>
+              <button class="butang" id="ek-buka">Buka set data</button>
+            </div>
+          </div>
+
+          <div class="kad">
+            <div class="tab-bar" id="ek-tab" role="tablist">
+              <button class="aktif" data-tab="data" role="tab">Data</button>
+              <button data-tab="laporan" role="tab">Laporan statistik</button>
+              <button data-tab="banding" role="tab">Hasil perbandingan</button>
+            </div>
+
+            <!-- Tab: Data -->
+            <div id="ek-panel-data">
+              <p id="ek-data-tiada" class="teks-lembut tersembunyi">Buka satu set data dahulu (gunakan pilihan di atas).</p>
+              <div id="ek-data-borang">
+                <h3>Rekod</h3>
+                <div class="cp-pilihan">
+                  <label><input type="radio" name="ek-sumber" value="semua" checked> <span id="ek-label-semua">Semua rekod</span></label>
+                  <label><input type="radio" name="ek-sumber" value="tapisan" id="ek-sumber-tapisan"> <span id="ek-label-tapisan">Rekod tapisan aktif</span></label>
+                </div>
+                <h3>Kolum</h3>
+                <div class="baris-borang">
+                  <button class="butang kedua kecil" id="ek-kolum-semua">Pilih semua</button>
+                  <button class="butang kedua kecil" id="ek-kolum-tiada">Kosongkan</button>
+                  <span class="teks-lembut kecil" id="ek-bil-kolum"></span>
+                </div>
+                <div id="ek-kolum" class="cp-senarai-semak"></div>
+                <h3>Format</h3>
+                <div class="cp-pilihan">
+                  <label><input type="radio" name="ek-format" value="xlsx" checked> Excel (.xlsx), disyorkan: No KP kekal teks, kolum nombor boleh dikira</label>
+                  <label><input type="radio" name="ek-format" value="csv"> CSV (.csv), untuk sistem lain</label>
+                  <label><input type="radio" name="ek-format" value="pdf"> PDF (.pdf), untuk dibaca atau dicetak (maksimum 5,000 rekod)</label>
+                </div>
+                <div id="ek-pilihan-csv" class="ek-sub tersembunyi">
+                  <label>Pemisah
+                    <select id="ek-pemisah">
+                      <option value=",">Koma ( , )</option>
+                      <option value=";">Titik koma ( ; ), untuk Excel dengan tetapan Eropah</option>
+                    </select>
+                  </label>
+                  <label class="semak"><input type="checkbox" id="ek-ic-excel" checked> Lindungi No KP apabila CSV dibuka dalam Excel (supaya 12 digit tidak menjadi 9.01E+11)</label>
+                  <label class="semak"><input type="checkbox" id="ek-lindung" checked> Lindungi daripada formula berbahaya (sel bermula dengan = + - @ diberi tanda ')</label>
+                </div>
+                <div class="baris-borang">
+                  <label class="lebar">Nama fail (tanpa sambungan)
+                    <input type="text" id="ek-nama-fail" maxlength="100">
+                  </label>
+                  <button class="butang" id="ek-muat-data">&#8681; Muat turun data</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab: Laporan statistik -->
+            <div id="ek-panel-laporan" class="tersembunyi">
+              <p id="ek-laporan-tiada" class="teks-lembut tersembunyi">Buka satu set data dahulu (gunakan pilihan di atas).</p>
+              <div id="ek-laporan-borang">
+                <p class="teks-lembut kecil">Laporan mengandungi maklumat set data, profil setiap kolum (berisi, kosong, nilai unik, min/purata/maks atau julat tarikh), dan hasil Data Analytics yang terakhir dipaparkan.</p>
+                <h3>Rekod untuk profil kolum</h3>
+                <div class="cp-pilihan">
+                  <label><input type="radio" name="ek-l-sumber" value="semua" checked> Semua rekod</label>
+                  <label><input type="radio" name="ek-l-sumber" value="tapisan" id="ek-l-sumber-tapisan"> <span id="ek-l-label-tapisan">Rekod tapisan aktif</span></label>
+                </div>
+                <h3>Hasil Data Analytics yang akan dimasukkan</h3>
+                <ul class="senarai-amaran" id="ek-l-analitik"></ul>
+                <h3>Format</h3>
+                <div class="cp-pilihan">
+                  <label><input type="radio" name="ek-l-format" value="pdf" checked> PDF (.pdf), dengan carta</label>
+                  <label><input type="radio" name="ek-l-format" value="xlsx"> Excel (.xlsx), setiap jadual dalam helaian berasingan</label>
+                </div>
+                <div class="baris-borang">
+                  <label class="lebar">Nama fail (tanpa sambungan)
+                    <input type="text" id="ek-l-nama-fail" maxlength="100">
+                  </label>
+                  <button class="butang" id="ek-muat-laporan">&#8681; Muat turun laporan</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab: Hasil perbandingan -->
+            <div id="ek-panel-banding" class="tersembunyi">
+              <p id="ek-banding-tiada" class="teks-lembut">Tiada hasil perbandingan. Jalankan perbandingan di Data Comparison dahulu.</p>
+              <div id="ek-banding-borang" class="tersembunyi">
+                <p id="ek-b-ringkasan" class="an-asas"></p>
+                <h3>Format</h3>
+                <div class="cp-pilihan">
+                  <label><input type="radio" name="ek-b-format" value="xlsx" checked> Excel (.xlsx): ringkasan dan semua senarai, setiap senarai dalam helaian berasingan</label>
+                  <label><input type="radio" name="ek-b-format" value="csv"> CSV (.csv): satu senarai sahaja</label>
+                  <label><input type="radio" name="ek-b-format" value="pdf"> PDF (.pdf): ringkasan dan satu senarai (maksimum 5,000 baris)</label>
+                </div>
+                <div class="ek-sub tersembunyi" id="ek-b-pilih-kategori">
+                  <label>Senarai
+                    <select id="ek-b-kategori">
+                      <option value="berubah">Rekod berubah</option>
+                      <option value="hanyaB">Hanya dalam B (baharu)</option>
+                      <option value="hanyaA">Hanya dalam A</option>
+                      <option value="pendua">Kunci pendua</option>
+                      <option value="kosong">Tiada kunci</option>
+                      <option value="sama">Rekod sama</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="baris-borang">
+                  <label class="lebar">Nama fail (tanpa sambungan)
+                    <input type="text" id="ek-b-nama-fail" maxlength="100">
+                  </label>
+                  <button class="butang" id="ek-muat-banding">&#8681; Muat turun hasil perbandingan</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- ---------- TETAPAN ---------- -->
         <section id="skrin-tetapan" data-skrin-isi="tetapan" class="tersembunyi">
           <div class="kad">
@@ -723,7 +848,7 @@
 
   <div class="bekas-toast" id="bekas-toast" aria-live="polite"></div>
 
-  <script src="lib/chart.umd.min.js?v=0.7"></script>
-  <script type="module" src="js/app.js?v=0.7"></script>
+  <script src="lib/chart.umd.min.js?v=0.8"></script>
+  <script type="module" src="js/app.js?v=0.8"></script>
 </body>
 </html>

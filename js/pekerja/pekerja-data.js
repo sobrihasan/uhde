@@ -8,7 +8,7 @@
 //  - Satu-satunya sambungan rangkaian ialah ke URL yang pengguna taip sendiri.
 'use strict';
 
-importScripts('../../lib/papaparse.min.js?v=0.7');
+importScripts('../../lib/papaparse.min.js?v=0.8');
 
 const VERSI_DATA = 1;
 const ITERASI_PBKDF2 = 600000;
@@ -379,7 +379,7 @@ async function prosesBuffer(buf, format, sumber, barisHeader, lapor) {
 function muatXlsx() {
   if (self.XLSX) return;
   try {
-    importScripts('../../lib/xlsx.full.min.js?v=0.7');
+    importScripts('../../lib/xlsx.full.min.js?v=0.8');
   } catch {
     throw ralatPengguna('TIADA_LIB_EXCEL', 'Library Excel (lib/xlsx.full.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
   }
@@ -2308,3 +2308,388 @@ ARAHAN.bandingKolum = bandingKolum;
 ARAHAN.bandingJalan = bandingJalan;
 ARAHAN.bandingHalaman = bandingHalaman;
 ARAHAN.bandingRingkasan = async () => { perluKunci(); return perbandingan ? ringkasanBanding() : null; };
+
+// ======================= FASA 8: DATA EXPORT =======================
+// Fail eksport dibina sepenuhnya dalam browser (pekerja ini) dan diserahkan ke skrin untuk dimuat turun.
+// Tiada fail dihantar ke mana-mana server.
+
+const HAD_PDF_BARIS = 5000;   // PDF untuk dibaca/dicetak; data besar patut dieksport ke Excel/CSV
+const HAD_EXCEL_BARIS = 1048575;
+
+function muatPdf() {
+  if (self.jspdf && self.jspdf.jsPDF) return;
+  try {
+    importScripts('../../lib/jspdf.umd.min.js?v=0.8');
+    importScripts('../../lib/jspdf.plugin.autotable.min.js?v=0.8');
+  } catch {
+    throw ralatPengguna('TIADA_LIB_PDF', 'Library PDF (lib/jspdf.umd.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
+  }
+}
+
+function tarikhMasaKini() {
+  const d = new Date();
+  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** Pilih rekod dan kolum untuk dieksport. */
+function pilihEksport({ sumber = 'semua', kolum = null }) {
+  perluSetAktif();
+  const indeks = sumber === 'tapisan' ? (semasa.tapisan ? semasa.tapisan.indeks : null) : null;
+  if (sumber === 'tapisan' && !semasa.tapisan) throw ralatPengguna('EKSPORT_TIADA_TAPISAN', 'Tiada tapisan aktif. Pilih "Semua rekod" atau guna tapisan di Smart Filter dahulu.');
+  const nama = Array.isArray(kolum) && kolum.length ? kolum : semasa.kolum;
+  const js = nama.map(n => semasa.kolum.indexOf(n));
+  if (js.includes(-1)) throw ralatPengguna('EKSPORT_KOLUM', 'Ada kolum yang dipilih tidak wujud lagi. Sila pilih kolum semula.');
+  const bil = indeks ? indeks.length : semasa.rows.length;
+  const baris = (n) => semasa.rows[indeks ? indeks[n] : n];
+  return { nama, js, jenis: js.map(j => semasa.jenis[j]), bil, baris };
+}
+
+const RE_NOMBOR_SELAMAT = /^-?(0|[1-9]\d{0,14})(\.\d+)?$/;
+
+/** Bina helaian Excel. Kolum nombor ditulis sebagai nombor; semua yang lain (termasuk IC) kekal teks. */
+function binaHelaian(kepala, jenis, bil, ambil) {
+  const aoa = new Array(bil + 1);
+  aoa[0] = kepala;
+  const lebar = kepala.map(k => Math.min(40, Math.max(8, String(k).length + 2)));
+  for (let n = 0; n < bil; n++) {
+    const r = ambil(n);
+    const keluar = new Array(r.length);
+    for (let c = 0; c < r.length; c++) {
+      const v = r[c] == null ? '' : String(r[c]);
+      if (v === '') keluar[c] = null; // sel kosong kekal kosong dalam Excel
+      else if (jenis && jenis[c] === 'nombor') {
+        const t = v.trim();
+        keluar[c] = RE_NOMBOR_SELAMAT.test(t) ? Number(t) : v;
+      } else keluar[c] = v;
+      if (n < 200 && v.length + 2 > lebar[c]) lebar[c] = Math.min(40, v.length + 2);
+    }
+    aoa[n + 1] = keluar;
+  }
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = lebar.map(w => ({ wch: w }));
+  if (bil > 0 && kepala.length) ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: bil, c: kepala.length - 1 } }) };
+  return ws;
+}
+
+function namaHelaian(n) { return String(n).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Helaian'; }
+
+function tulisXlsx(helaian) {
+  muatXlsx();
+  const wb = XLSX.utils.book_new();
+  for (const [nama, ws] of helaian) XLSX.utils.book_append_sheet(wb, ws, namaHelaian(nama));
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true, bookSST: true });
+}
+
+/** Satu sel CSV: dipetik jika perlu; dilindungi daripada formula jika diminta. */
+function selCsv(v, pemisah, lindungFormula, icExcel) {
+  let t = v == null ? '' : String(v);
+  if (icExcel && /^\d{6,}$/.test(t.trim())) return `"=""${t.trim()}"""`;
+  if (lindungFormula && /^[=+@\t\r]/.test(t)) t = "'" + t;
+  else if (lindungFormula && /^-/.test(t) && !RE_NOMBOR_SELAMAT.test(t.trim())) t = "'" + t;
+  if (t.includes('"') || t.includes(pemisah) || t.includes('\n') || t.includes('\r') || /^\s|\s$/.test(t)) t = '"' + t.replace(/"/g, '""') + '"';
+  return t;
+}
+
+function tulisCsv(kepala, jenis, bil, ambil, { pemisah = ',', lindungFormula = true, icExcel = true } = {}, lapor) {
+  const bahagian = ['\ufeff' + kepala.map(k => selCsv(k, pemisah, lindungFormula, false)).join(pemisah)];
+  for (let n = 0; n < bil; n++) {
+    if (n % 20000 === 0) lapor(10 + Math.round((n / Math.max(1, bil)) * 80), 'Menulis CSV...');
+    const r = ambil(n);
+    bahagian.push(r.map((v, c) => selCsv(v, pemisah, lindungFormula, icExcel && jenis && jenis[c] === 'ic')).join(pemisah));
+  }
+  return pengekod.encode(bahagian.join('\r\n')).buffer;
+}
+
+/** PDF hanya menyokong huruf Latin asas: gantikan simbol lain supaya tidak menjadi huruf pelik. */
+function teksPdf(v) {
+  return String(v == null ? '' : v)
+    .replace(/\u2265/g, '>=').replace(/\u2264/g, '<=').replace(/\u2260/g, '!=')
+    .replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2192/g, '->').replace(/\u2193/g, 'v').replace(/\u00b7/g, '-').replace(/\u2423/g, '_')
+    .replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff]/g, '?');
+}
+
+/** Dokumen PDF baharu (A4 melintang) dengan tajuk dan nombor muka surat. */
+function pdfBaru(tajuk, subtajuk) {
+  muatPdf();
+  const doc = new self.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+  doc.setProperties({ title: teksPdf(tajuk), creator: 'UHDE' });
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(11, 31, 58);
+  doc.text(teksPdf(tajuk), 12, 14);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(91, 102, 120);
+  const baris = doc.splitTextToSize(teksPdf(subtajuk), 270);
+  doc.text(baris, 12, 20);
+  return { doc, y: 20 + baris.length * 4 + 2 };
+}
+
+function jadualPdf(doc, y, kepala, badan, pilihan = {}) {
+  const f = self.autoTable || ((d, o) => d.autoTable(o));
+  f(doc, {
+    startY: y,
+    head: [kepala.map(teksPdf)],
+    body: badan.map(r => r.map(teksPdf)),
+    margin: { left: 12, right: 12 },
+    styles: { fontSize: pilihan.saizFon || 7, cellPadding: 1.2, overflow: 'linebreak', textColor: [28, 36, 51] },
+    headStyles: { fillColor: [18, 48, 90], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 250, 253] },
+    columnStyles: pilihan.columnStyles || {},
+    didParseCell: pilihan.didParseCell,
+  });
+  return doc.lastAutoTable.finalY + 6;
+}
+
+function tamatPdf(doc) {
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i);
+    doc.setFontSize(7.5); doc.setTextColor(91, 102, 120);
+    doc.text(`UHDE - dijana ${tarikhMasaKini()} - muka surat ${i} / ${n}`, 12, 203);
+    doc.text('SULIT: mengandungi data yang mungkin sensitif. Simpan dan kongsi mengikut peraturan.', 285, 203, { align: 'right' });
+  }
+  return doc.output('arraybuffer');
+}
+
+function tajukPdf(doc, y, teks) {
+  if (y > 185) { doc.addPage(); y = 14; }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(11, 31, 58);
+  doc.text(teksPdf(teks), 12, y);
+  doc.setFont('helvetica', 'normal');
+  return y + 4;
+}
+
+function namaFail(asas, ext) {
+  const bersih = String(asas || 'UHDE').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'UHDE';
+  return `${bersih}.${ext}`;
+}
+
+const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', csv: 'text/csv;charset=utf-8', pdf: 'application/pdf' };
+
+/** Eksport data (semua / ditapis, kolum terpilih). */
+async function eksportData({ sumber, kolum, format, namaAsas, pilihanCsv }, lapor) {
+  const p = pilihEksport({ sumber, kolum });
+  if (!p.bil) throw ralatPengguna('EKSPORT_KOSONG', 'Tiada rekod untuk dieksport.');
+  let bait, nota = null, bilDieksport = p.bil;
+  const ambil = (n) => { const r = p.baris(n); return p.js.map(j => r[j]); };
+  if (format === 'xlsx') {
+    if (p.bil > HAD_EXCEL_BARIS) throw ralatPengguna('EKSPORT_EXCEL_BESAR', 'Excel menghadkan 1,048,575 baris. Guna CSV untuk data sebesar ini.');
+    lapor(10, 'Menyusun data untuk Excel...');
+    muatXlsx();
+    const ws = binaHelaian(p.nama, p.jenis, p.bil, ambil);
+    lapor(55, 'Memampatkan fail Excel...');
+    const info = binaHelaian(['Perkara', 'Nilai'], null, 0, null);
+    XLSX.utils.sheet_add_aoa(info, infoEksport(p, sumber).map(x => [x[0], String(x[1])]), { origin: 'A2' });
+    info['!cols'] = [{ wch: 28 }, { wch: 80 }];
+    bait = tulisXlsx([['Data', ws], ['Maklumat', info]]);
+  } else if (format === 'csv') {
+    bait = tulisCsv(p.nama, p.jenis, p.bil, ambil, pilihanCsv, lapor);
+  } else if (format === 'pdf') {
+    lapor(10, 'Menyediakan PDF...');
+    bilDieksport = Math.min(p.bil, HAD_PDF_BARIS);
+    if (p.bil > HAD_PDF_BARIS) nota = `PDF dihadkan kepada ${nombor_(HAD_PDF_BARIS)} rekod pertama daripada ${nombor_(p.bil)}. Guna Excel atau CSV untuk semua rekod.`;
+    const info = infoEksport(p, sumber).map(x => `${x[0]}: ${x[1]}`).join('  |  ');
+    const { doc, y } = pdfBaru(`${semasa.meta.nama}`, info + (nota ? `  |  ${nota}` : ''));
+    const badan = [];
+    for (let n = 0; n < bilDieksport; n++) badan.push(ambil(n));
+    lapor(40, 'Melukis jadual PDF...');
+    jadualPdf(doc, y, p.nama, badan, { saizFon: p.nama.length > 12 ? 6 : 7 });
+    lapor(85, 'Menyimpan PDF...');
+    bait = tamatPdf(doc);
+  } else throw ralatPengguna('EKSPORT_FORMAT', 'Format tidak dikenali.');
+  lapor(100, 'Siap');
+  return { bait, nama: namaFail(namaAsas || semasa.meta.nama, format), mime: MIME[format], bilRekod: bilDieksport, bilKolum: p.nama.length, nota };
+}
+
+function infoEksport(p, sumber) {
+  const x = [
+    ['Set data', semasa.meta.nama],
+    ['Rekod dieksport', nombor_(p.bil)],
+    ['Jumlah rekod dalam set data', nombor_(semasa.rows.length)],
+  ];
+  if (sumber === 'tapisan' && semasa.tapisan) x.push(['Tapisan', semasa.tapisan.ringkasan]);
+  if ((semasa.ops || []).length) x.push(['Langkah pembersihan', `${semasa.ops.length} langkah diluluskan`]);
+  x.push(['Kolum', `${p.nama.length} kolum`], ['Dijana', tarikhMasaKini()]);
+  return x;
+}
+
+/** Profil ringkas setiap kolum bagi rekod yang dipilih (untuk laporan statistik). */
+function profilLaporan(indeks) {
+  const bil = indeks ? indeks.length : semasa.rows.length;
+  const baris = (n) => semasa.rows[indeks ? indeks[n] : n];
+  return semasa.kolum.map((nama, j) => {
+    const jenis = semasa.jenis[j];
+    let isi = 0, jum = 0, bn = 0, mn = Infinity, mx = -Infinity, tMin = null, tMax = null, vMin = Infinity, vMax = -Infinity;
+    const unik = new Set(); let unikPenuh = false;
+    for (let n = 0; n < bil; n++) {
+      const t = baris(n)[j].trim();
+      if (t === '') continue;
+      isi++;
+      if (!unikPenuh) { unik.add(t); if (unik.size > HAD_UNIK) unikPenuh = true; }
+      if (jenis === 'nombor') { const x = keNombor(t); if (!Number.isNaN(x)) { bn++; jum += x; if (x < mn) mn = x; if (x > mx) mx = x; } }
+      else if (jenis === 'tarikh') {
+        const b = bahagianTarikh(t);
+        if (b) { const v = b.y * 1e4 + b.m * 100 + b.d; if (v < vMin) { vMin = v; tMin = b; } if (v > vMax) { vMax = v; tMax = b; } }
+      }
+    }
+    const tarikh = (b) => (b ? `${pad2(b.d)}/${pad2(b.m)}/${b.y}` : '-');
+    let ringkas = '';
+    if (jenis === 'nombor' && bn) ringkas = `min ${formatAngka(mn)}, purata ${formatAngka(jum / bn)}, maks ${formatAngka(mx)}`;
+    else if (jenis === 'tarikh' && tMin) ringkas = `${tarikh(tMin)} hingga ${tarikh(tMax)}`;
+    return [nama, jenis, nombor_(isi), nombor_(bil - isi), bil ? ((bil - isi) / bil * 100).toFixed(1) + '%' : '-', unikPenuh ? `> ${nombor_(HAD_UNIK)}` : nombor_(unik.size), ringkas];
+  });
+}
+
+/**
+ * Laporan statistik: maklumat set data, profil kolum, dan hasil Data Analytics yang dihantar dari skrin
+ * (kad ringkasan, kumpulan, jadual silang, gambar carta).
+ */
+async function eksportLaporan({ format, gunaTapisan = true, namaAsas, analitik = {}, carta = [] }, lapor) {
+  perluSetAktif();
+  const indeks = gunaTapisan && semasa.tapisan ? semasa.tapisan.indeks : null;
+  const bil = indeks ? indeks.length : semasa.rows.length;
+  lapor(10, 'Mengira profil kolum...');
+  const profil = profilLaporan(indeks);
+  const kepalaProfil = ['Kolum', 'Jenis', 'Berisi', 'Kosong', '% kosong', 'Nilai unik', 'Ringkasan'];
+  const info = [
+    ['Set data', semasa.meta.nama],
+    ['Rekod dianalisis', nombor_(bil)],
+    ['Jumlah rekod dalam set data', nombor_(semasa.rows.length)],
+    ['Tapisan', indeks ? semasa.tapisan.ringkasan : 'Tiada (semua rekod)'],
+    ['Langkah pembersihan', (semasa.ops || []).length ? (semasa.ops || []).map(o => keteranganOp(o)).join('; ') : 'Tiada'],
+    ['Dijana', tarikhMasaKini()],
+  ];
+  const kad = Array.isArray(analitik.kad) ? analitik.kad : [];
+  const kp = analitik.kumpulan || null;
+  const sl = analitik.silang || null;
+  const jadualKumpulan = kp ? {
+    kepala: ['#', kp.kolum, 'Bilangan rekod', 'Peratus', ...(kp.ukuran.fungsi !== 'count' ? [kp.ukuran.label] : [])],
+    badan: [
+      ...kp.baris.map((b, i) => [String(i + 1), b.label, nombor_(b.bil), b.peratus.toFixed(1) + '%', ...(kp.ukuran.fungsi !== 'count' ? [b.nilai == null ? '-' : formatAngka(b.nilai)] : [])]),
+      ...(kp.lain ? [['', kp.lain.label, nombor_(kp.lain.bil), kp.lain.peratus.toFixed(1) + '%', ...(kp.ukuran.fungsi !== 'count' ? [kp.lain.nilai == null ? '-' : formatAngka(kp.lain.nilai)] : [])]] : []),
+      ['', 'Jumlah', nombor_(kp.asas), '100.0%', ...(kp.ukuran.fungsi !== 'count' ? [kp.ukurSemua == null ? '-' : formatAngka(kp.ukurSemua)] : [])],
+    ],
+    tajuk: `${kp.ukuran.label} mengikut ${kp.kolum} (dikira atas ${nombor_(kp.asas)} rekod)`,
+  } : null;
+  const jadualSilang = sl ? {
+    kepala: [`${sl.kolumBaris} / ${sl.kolumLajur}`, ...sl.labelLajur, 'Jumlah'],
+    badan: [
+      ...sl.baris.map(b => [b.label, ...b.isi.map(nombor_), nombor_(b.jumlah)]),
+      ['Jumlah', ...sl.jumlahLajur.map(nombor_), nombor_(sl.jumlah)],
+    ],
+    tajuk: `${sl.kolumBaris} mengikut ${sl.kolumLajur} (dikira atas ${nombor_(sl.jumlah)} rekod)`,
+  } : null;
+
+  let bait;
+  if (format === 'xlsx') {
+    muatXlsx();
+    lapor(50, 'Menyusun buku kerja Excel...');
+    const helaian = [];
+    const wsInfo = XLSX.utils.aoa_to_sheet([['Laporan statistik UHDE'], [], ...info, [], ...(kad.length ? [['Kad ringkasan', 'Nilai', 'Nota'], ...kad.map(k => [k.tajuk, k.papar, k.nota || ''])] : []), [], ...(jadualKumpulan ? [['Helaian Kumpulan', jadualKumpulan.tajuk]] : []), ...(jadualSilang ? [['Helaian Jadual silang', jadualSilang.tajuk]] : [])]);
+    wsInfo['!cols'] = [{ wch: 45 }, { wch: 60 }, { wch: 50 }];
+    helaian.push(['Ringkasan', wsInfo]);
+    helaian.push(['Profil kolum', binaHelaian(kepalaProfil, null, profil.length, n => profil[n])]);
+    if (jadualKumpulan) helaian.push(['Kumpulan', binaHelaian(jadualKumpulan.kepala, null, jadualKumpulan.badan.length, n => jadualKumpulan.badan[n])]);
+    if (jadualSilang) helaian.push(['Jadual silang', binaHelaian(jadualSilang.kepala, null, jadualSilang.badan.length, n => jadualSilang.badan[n])]);
+    bait = tulisXlsx(helaian);
+  } else if (format === 'pdf') {
+    lapor(40, 'Menyediakan PDF...');
+    let { doc, y } = pdfBaru(`Laporan statistik: ${semasa.meta.nama}`, info.map(x => `${x[0]}: ${x[1]}`).join('  |  '));
+    if (kad.length) {
+      y = tajukPdf(doc, y, 'Kad ringkasan');
+      y = jadualPdf(doc, y, ['Perkara', 'Nilai', 'Nota'], kad.map(k => [k.tajuk, k.papar, k.nota || '']), { saizFon: 8.5, columnStyles: { 1: { fontStyle: 'bold', halign: 'right' } } });
+    }
+    y = tajukPdf(doc, y, 'Profil kolum');
+    y = jadualPdf(doc, y, kepalaProfil, profil, { saizFon: 7.5 });
+    const imej = (nama) => carta.find(c => c.nama === nama && /^data:image\/png;base64,/.test(c.dataUrl || ''));
+    const letakCarta = (c) => {
+      const w = 260, h = Math.min(110, w * (c.tinggi / Math.max(1, c.lebar)));
+      if (y + h > 195) { doc.addPage(); y = 14; }
+      doc.addImage(c.dataUrl, 'PNG', 12, y, w, h);
+      y += h + 6;
+    };
+    for (const [j, nama] of [[jadualKumpulan, 'kumpulan'], [jadualSilang, 'silang']]) {
+      if (!j) continue;
+      doc.addPage(); y = 14;
+      y = tajukPdf(doc, y, j.tajuk);
+      const c = imej(nama);
+      if (c) letakCarta(c);
+      y = jadualPdf(doc, y, j.kepala, j.badan, { saizFon: 7.5 });
+    }
+    lapor(85, 'Menyimpan PDF...');
+    bait = tamatPdf(doc);
+  } else throw ralatPengguna('EKSPORT_FORMAT', 'Laporan statistik boleh dieksport ke Excel atau PDF sahaja.');
+  lapor(100, 'Siap');
+  return { bait, nama: namaFail(namaAsas || `Laporan ${semasa.meta.nama}`, format), mime: MIME[format], bilRekod: bil };
+}
+
+/** Eksport hasil perbandingan (Fasa 7). */
+async function eksportBanding({ format, kategori = 'berubah', namaAsas }, lapor) {
+  perluKunci();
+  if (!perbandingan) throw ralatPengguna('BANDING_TIADA', 'Tiada hasil perbandingan. Jalankan perbandingan di Data Comparison dahulu.');
+  const r = ringkasanBanding();
+  const kategoriSemua = ['berubah', 'hanyaB', 'hanyaA', 'pendua', 'kosong'];
+  const labelKat = { berubah: 'Berubah', hanyaB: 'Hanya dalam B (baharu)', hanyaA: 'Hanya dalam A', pendua: 'Kunci pendua', kosong: 'Tiada kunci', sama: 'Sama' };
+  const semua = async (kat) => {
+    const h = await bandingHalaman({ kategori: kat, halaman: 1, saiz: 10 });
+    const keluar = [];
+    for (let hal = 1; hal <= Math.ceil(h.jumlah / 500); hal++) keluar.push(...(await bandingHalaman({ kategori: kat, halaman: hal, saiz: 500 })).baris);
+    return { kepala: h.kepala, baris: keluar };
+  };
+  const ringkas = [
+    ['Set A', r.a.meta.nama, nombor_(r.a.bilRekod) + ' rekod'],
+    ['Set B', r.b.meta.nama, nombor_(r.b.bilRekod) + ' rekod'],
+    ['Kunci padanan', r.kolumKunci.join(' + '), ''],
+    ['Kolum dibandingkan', r.kolumBanding.join(', '), ''],
+    ['Rekod sama', nombor_(r.bil.sama), ''],
+    ['Rekod berubah', nombor_(r.bil.berubah), `${nombor_(r.bil.sel)} nilai berbeza`],
+    ['Hanya dalam B (baharu)', nombor_(r.bil.hanyaB), ''],
+    ['Hanya dalam A', nombor_(r.bil.hanyaA), ''],
+    ['Kunci pendua', nombor_(r.bil.penduaA + r.bil.penduaB), `${nombor_(r.bil.kunciPendua)} kunci; tidak dibandingkan`],
+    ['Tiada kunci', nombor_(r.bil.kosongA + r.bil.kosongB), ''],
+    ...r.ubahKolum.map(x => [`Perubahan: ${x.kolum}`, nombor_(x.bil), '']),
+    ['Dijana', tarikhMasaKini(), ''],
+  ];
+  let bait;
+  if (format === 'xlsx') {
+    muatXlsx();
+    const helaian = [];
+    const wsR = XLSX.utils.aoa_to_sheet([['Perbandingan data UHDE'], [], ...ringkas]);
+    wsR['!cols'] = [{ wch: 30 }, { wch: 60 }, { wch: 40 }];
+    helaian.push(['Ringkasan', wsR]);
+    let i = 0;
+    for (const kat of kategoriSemua) {
+      lapor(10 + (i++) * 15, `Menyusun: ${labelKat[kat]}...`);
+      const d = await semua(kat);
+      helaian.push([labelKat[kat], binaHelaian(d.kepala, null, d.baris.length, n => d.baris[n])]);
+    }
+    lapor(85, 'Memampatkan fail Excel...');
+    bait = tulisXlsx(helaian);
+  } else if (format === 'csv') {
+    if (!kategoriSemua.includes(kategori) && kategori !== 'sama') throw ralatPengguna('EKSPORT_KATEGORI', 'Pilih senarai untuk dieksport.');
+    const d = await semua(kategori);
+    bait = tulisCsv(d.kepala, null, d.baris.length, n => d.baris[n], {}, lapor);
+  } else if (format === 'pdf') {
+    let { doc, y } = pdfBaru(`Perbandingan: ${r.a.meta.nama} (A) dan ${r.b.meta.nama} (B)`, `Kunci: ${r.kolumKunci.join(' + ')}  |  Dijana ${tarikhMasaKini()}`);
+    y = jadualPdf(doc, y, ['Perkara', 'Nilai', 'Nota'], ringkas, { saizFon: 8.5 });
+    const d = await semua(kategori);
+    const potong = d.baris.length > HAD_PDF_BARIS;
+    doc.addPage(); y = 14;
+    y = tajukPdf(doc, y, `${labelKat[kategori]} (${nombor_(d.baris.length)} baris${potong ? `; ${nombor_(HAD_PDF_BARIS)} pertama dipaparkan` : ''})`);
+    lapor(50, 'Melukis jadual PDF...');
+    jadualPdf(doc, y, d.kepala, d.baris.slice(0, HAD_PDF_BARIS), { saizFon: d.kepala.length > 12 ? 6 : 7 });
+    bait = tamatPdf(doc);
+  } else throw ralatPengguna('EKSPORT_FORMAT', 'Format tidak dikenali.');
+  lapor(100, 'Siap');
+  return { bait, nama: namaFail(namaAsas || `Perbandingan ${r.a.meta.nama} vs ${r.b.meta.nama}`, format), mime: MIME[format] };
+}
+
+ARAHAN.eksportData = eksportData;
+ARAHAN.eksportLaporan = eksportLaporan;
+ARAHAN.eksportBanding = eksportBanding;
+ARAHAN.eksportKonteks = async () => {
+  perluKunci();
+  return {
+    set: semasa && semasa.meta ? { meta: semasa.meta, kolum: semasa.kolum, jenis: semasa.jenis, bilRekod: semasa.rows.length } : null,
+    tapisan: semasa && semasa.tapisan ? { ringkasan: semasa.tapisan.ringkasan, bil: semasa.tapisan.indeks.length } : null,
+    banding: perbandingan ? ringkasanBanding() : null,
+  };
+};

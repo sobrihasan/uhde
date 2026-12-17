@@ -3,8 +3,8 @@
 // Kiraan rekod sepadan dikemas kini secara langsung. Tapisan boleh disimpan dan digunakan semula.
 // Pengiraan sebenar dibuat oleh pekerja data.
 
-import { el, isiSemula, nombor, ralat, toast, sahkan, tarikhMasa } from '../teras/mesej.js?v=0.7';
-import { arahan } from '../teras/pekerja.js?v=0.7';
+import { el, isiSemula, nombor, ralat, toast, sahkan, tarikhMasa } from '../teras/mesej.js?v=0.8';
+import { arahan } from '../teras/pekerja.js?v=0.8';
 
 const LABEL_JENIS = { teks: 'Teks', nombor: 'Nombor', tarikh: 'Tarikh', ic: 'No. IC', kategori: 'Kategori', kosong: 'Kosong' };
 

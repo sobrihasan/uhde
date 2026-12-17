@@ -3,9 +3,9 @@
 // ruang berlebihan dan huruf tidak seragam. Tiada perubahan berlaku tanpa preview dan kelulusan pengguna.
 // Data asal disimpan; setiap perubahan boleh dibatalkan.
 
-import { el, isiSemula, nombor, ralat, toast, sahkan, tarikhMasa, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.7';
-import { arahan } from '../teras/pekerja.js?v=0.7';
-import { tetap } from '../teras/keadaan.js?v=0.7';
+import { el, isiSemula, nombor, ralat, toast, sahkan, tarikhMasa, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.8';
+import { arahan } from '../teras/pekerja.js?v=0.8';
+import { tetap } from '../teras/keadaan.js?v=0.8';
 
 let set = null;
 const diabaikan = new Map(); // id set data -> Set(kunci cadangan) diabaikan untuk sesi ini

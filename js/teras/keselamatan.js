@@ -3,7 +3,7 @@
 // Kata laluan dihantar terus kepada pekerja data yang menjana kunci penyulitan.
 // Kata laluan itu sendiri tidak pernah disimpan.
 
-import { arahan } from './pekerja.js?v=0.7';
+import { arahan } from './pekerja.js?v=0.8';
 
 export const MINIT_KUNCI_AUTO = 15;
 

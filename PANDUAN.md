@@ -13,6 +13,15 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 - JANGAN letak fail data pesakit sebenar dalam folder ini atau dalam GitHub.
 
 ## Senarai perubahan
+### Versi 0.8 (Fasa 8) - 17/12/2026
+- Modul Data Export: muat turun data (semua rekod atau rekod tapisan aktif, kolum terpilih) ke Excel (.xlsx), CSV atau PDF.
+- Excel: No KP dan teks kekal sebagai teks (sifar di hadapan tidak hilang); kolum nombor ditulis sebagai nombor; helaian "Maklumat" merekod sumber, tapisan dan tarikh.
+- CSV: UTF-8 dengan BOM, pemisah koma atau titik koma, pilihan melindungi No KP apabila dibuka dalam Excel, dan perlindungan daripada formula berbahaya.
+- PDF: A4 melintang dengan nombor muka surat dan label SULIT; dihadkan kepada 5,000 rekod (guna Excel/CSV untuk data besar).
+- Laporan statistik (PDF/Excel): maklumat set data, profil kolum, kad ringkasan, jadual kumpulan dan jadual silang daripada Data Analytics, berserta carta (PDF).
+- Eksport hasil perbandingan: Excel (semua senarai), CSV atau PDF (satu senarai).
+- Nota: PDF menyokong huruf Latin sahaja; simbol lain ditukar (contoh >= bagi simbol lebih atau sama).
+
 ### Versi 0.7 (Fasa 7) - 17/12/2026
 - Modul Data Comparison: banding dua set data tersimpan (A = lama/asas, B = baharu) menggunakan satu atau lebih kolum kunci padanan (contoh No KP).
 - Hasil: rekod sama, rekod berubah (nilai lama dan baharu bagi setiap sel), hanya dalam A, hanya dalam B (rekod baharu), kunci pendua (tidak dibandingkan, perlu semakan) dan rekod tanpa kunci.
@@ -64,3 +73,5 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 - SheetJS Community Edition 0.20.3 (Apache 2.0) - https://sheetjs.com
 - PapaParse 5.7.2 (MIT) - https://www.papaparse.com
 - Chart.js 4.6.3 (MIT) - https://www.chartjs.org
+- jsPDF 4.2.1 (MIT) - https://github.com/parallax/jsPDF
+- jsPDF-AutoTable 5.0.9 (MIT) - https://github.com/simonbengtsson/jsPDF-AutoTable

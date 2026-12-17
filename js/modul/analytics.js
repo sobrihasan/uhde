@@ -5,11 +5,11 @@
 // dan atas rekod tapisan aktif jika pengguna memilihnya.
 // Carta dilukis dengan Chart.js (lib/chart.umd.min.js), tanpa sambungan internet.
 
-import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.7';
-import { arahan } from '../teras/pekerja.js?v=0.7';
-import { tetap } from '../teras/keadaan.js?v=0.7';
-import * as stor from '../teras/stor.js?v=0.7';
-import { LABEL_OP, OP_IKUT_JENIS } from './filter.js?v=0.7';
+import { el, isiSemula, nombor, ralat, toast, tunjukLoading, kemaskiniLoading, tutupLoading } from '../teras/mesej.js?v=0.8';
+import { arahan } from '../teras/pekerja.js?v=0.8';
+import { tetap } from '../teras/keadaan.js?v=0.8';
+import * as stor from '../teras/stor.js?v=0.8';
+import { LABEL_OP, OP_IKUT_JENIS } from './filter.js?v=0.8';
 
 // Warna carta: urutan tetap (siri ke-n sentiasa warna ke-n). Lebihan digabung sebagai "Lain-lain" (kelabu).
 const WARNA = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
@@ -51,6 +51,8 @@ let set = null;          // { meta, kolum, jenis }
 let konteks = null;      // hasil analitikKonteks terakhir
 const keadaanSet = new Map(); // id set -> { gunaTapisan, kad: [spesifikasi], syarat: [] }
 const carta = { kumpulan: null, silang: null };
+const imejCarta = { kumpulan: null, silang: null };
+let kadTerakhir = []; // nilai kad ringkasan yang terakhir dipaparkan
 let tabAktif = 'kira';
 let kiraanTerakhir = null;
 let bilDatalist = 0;
@@ -179,6 +181,7 @@ async function muatKonteks() {
 }
 
 async function paparKad() {
+  const nilaiKad = [{ tajuk: 'Rekod dianalisis', papar: nombor(konteks.bilRekod), nota: konteks.adaTapisan && k().gunaTapisan ? 'ikut tapisan aktif' : 'semua rekod' }];
   const kad = [kadStat('Rekod dianalisis', nombor(konteks.bilRekod),
     konteks.adaTapisan && k().gunaTapisan ? 'ikut tapisan aktif' : 'semua rekod', 'navy')];
   for (let i = 0; i < k().kad.length; i++) {
@@ -188,10 +191,12 @@ async function paparKad() {
     const buang = el('button', { kelas: 'an-kad-buang', title: 'Buang kad ini', 'aria-label': 'Buang kad ini' }, '\u00d7');
     buang.addEventListener('click', () => { k().kad.splice(i, 1); paparKad(); });
     const c = kadStat(spek.tajuk, h ? h.papar : '-', salah || (h && h.nota) || '', salah ? 'kuning' : '');
+    nilaiKad.push({ tajuk: spek.tajuk, papar: h ? h.papar : '-', nota: salah || (h && h.nota) || '' });
     c.classList.add('an-kad');
     c.appendChild(buang);
     kad.push(c);
   }
+  kadTerakhir = nilaiKad;
   isiSemula($('an-kad'), kad);
 }
 
@@ -627,10 +632,26 @@ function lukis(nama, kanvas, config) {
     return;
   }
   carta[nama] = new window.Chart(kanvas, config);
+  // Simpan gambar carta (untuk laporan PDF dalam Data Export)
+  try { imejCarta[nama] = { nama, dataUrl: carta[nama].toBase64Image('image/png', 1), lebar: kanvas.width, tinggi: kanvas.height }; } catch { imejCarta[nama] = null; }
 }
 
 function musnahCarta(nama) {
   if (carta[nama]) { carta[nama].destroy(); carta[nama] = null; }
+  imejCarta[nama] = null;
+}
+
+/** Untuk Data Export: hasil Analytics yang terakhir dipaparkan bagi set data aktif. */
+export function keadaanLaporan() {
+  if (!set) return { idSet: null, kad: [], kumpulan: null, silang: null, carta: [] };
+  return {
+    idSet: set.meta.id,
+    gunaTapisan: keadaanSet.get(set.meta.id)?.gunaTapisan ?? true,
+    kad: kadTerakhir,
+    kumpulan: hasilKumpulan,
+    silang: hasilSilang,
+    carta: Object.values(imejCarta).filter(Boolean),
+  };
 }
 
 function angka(x, perpuluhan = 2) {
