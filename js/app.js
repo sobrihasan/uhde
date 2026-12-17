@@ -1,15 +1,16 @@
 // UHDE - app.js
 // Permulaan aplikasi: skrin kunci, navigasi sidebar, dashboard dan tetapan.
 
-import { el, isiSemula, nombor, saizFail, tarikhMasa, toast, ralat, sahkan, tunjukLoading, kemaskiniLoading, tutupLoading } from './teras/mesej.js?v=0.6';
-import * as keselamatan from './teras/keselamatan.js?v=0.6';
-import * as stor from './teras/stor.js?v=0.6';
-import { dapat, tetap, dengar } from './teras/keadaan.js?v=0.6';
-import * as modulImport from './modul/import.js?v=0.6';
-import * as modulExplorer from './modul/explorer.js?v=0.6';
-import * as modulFilter from './modul/filter.js?v=0.6';
-import * as modulCleaning from './modul/cleaning.js?v=0.6';
-import * as modulAnalytics from './modul/analytics.js?v=0.6';
+import { el, isiSemula, nombor, saizFail, tarikhMasa, toast, ralat, sahkan, tunjukLoading, kemaskiniLoading, tutupLoading } from './teras/mesej.js?v=0.7';
+import * as keselamatan from './teras/keselamatan.js?v=0.7';
+import * as stor from './teras/stor.js?v=0.7';
+import { dapat, tetap, dengar } from './teras/keadaan.js?v=0.7';
+import * as modulImport from './modul/import.js?v=0.7';
+import * as modulExplorer from './modul/explorer.js?v=0.7';
+import * as modulFilter from './modul/filter.js?v=0.7';
+import * as modulCleaning from './modul/cleaning.js?v=0.7';
+import * as modulAnalytics from './modul/analytics.js?v=0.7';
+import * as modulComparison from './modul/comparison.js?v=0.7';
 
 const TAJUK = {
   dashboard: 'Dashboard',
@@ -18,6 +19,7 @@ const TAJUK = {
   filter: 'Smart Filter',
   cleaning: 'Data Cleaning',
   analytics: 'Data Analytics',
+  comparison: 'Data Comparison',
   tetapan: 'Tetapan & Keselamatan',
 };
 
@@ -106,6 +108,7 @@ async function masukAplikasi() {
   modulFilter.mula({ pergiKe, muatSemulaExplorer: () => modulExplorer.masuk() });
   modulCleaning.mula();
   modulAnalytics.mula();
+  modulComparison.mula();
   pergiKe('dashboard');
 }
 
@@ -128,6 +131,7 @@ function pergiKe(skrin) {
   if (skrin === 'filter') modulFilter.masuk();
   if (skrin === 'cleaning') modulCleaning.masuk();
   if (skrin === 'analytics') modulAnalytics.masuk();
+  if (skrin === 'comparison') modulComparison.masuk();
   window.scrollTo(0, 0);
 }
 

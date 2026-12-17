@@ -13,6 +13,13 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 - JANGAN letak fail data pesakit sebenar dalam folder ini atau dalam GitHub.
 
 ## Senarai perubahan
+### Versi 0.7 (Fasa 7) - 17/12/2026
+- Modul Data Comparison: banding dua set data tersimpan (A = lama/asas, B = baharu) menggunakan satu atau lebih kolum kunci padanan (contoh No KP).
+- Hasil: rekod sama, rekod berubah (nilai lama dan baharu bagi setiap sel), hanya dalam A, hanya dalam B (rekod baharu), kunci pendua (tidak dibandingkan, perlu semakan) dan rekod tanpa kunci.
+- Bilangan perubahan mengikut kolum; senarai boleh ditapis ikut kolum dan dipaparkan 100 rekod setiap halaman.
+- Pilihan: abaikan sengkang No KP, abaikan beza format nombor/tarikh, abaikan huruf besar/kecil. Ruang berlebihan sentiasa diabaikan.
+- Data dibandingkan selepas pembersihan. Hasil perbandingan dibuang apabila UHDE dikunci.
+
 ### Versi 0.6 (Fasa 6) - 17/12/2026
 - Modul Data Analytics: COUNT, COUNTA, bilangan nilai unik, SUM, AVERAGE, MIN, MAX (nombor dan tarikh), COUNTIF, COUNTIFS dan peratus rekod memenuhi syarat.
 - Kumpulan ikut kategori, tarikh (harian, bulanan, suku tahun, tahunan) atau julat nombor, dengan bilangan, peratus dan pilihan SUM/AVERAGE/MIN/MAX bagi kolum nombor.

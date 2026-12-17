@@ -289,3 +289,16 @@ dialog.dialog.lebar { width: min(760px, 94vw); }
 .an-jadual tr.istimewa td { color: var(--teks-lembut); font-style: italic; }
 .an-jadual tfoot td { font-weight: 700; background: var(--navy-100); border-top: 2px solid var(--navy-700); position: sticky; bottom: 0; }
 #an-panel-kira .ft-syarat { grid-template-columns: 34px minmax(160px, 1fr) minmax(170px, 1fr) minmax(200px, 2fr) 40px; }
+
+/* ---------- Data Comparison (Fasa 7) ---------- */
+.cp-senarai-semak { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 16px; margin: 8px 0 16px; padding: 10px 12px; border: 1px solid var(--garis); border-radius: 8px; background: #fafcfe; max-height: 260px; overflow: auto; }
+.cp-senarai-semak label { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; padding: 4px; border-radius: 4px; cursor: pointer; font-size: 0.9rem; }
+.cp-senarai-semak label:hover { background: var(--teal-100); }
+.cp-senarai-semak label.dilumpuh { opacity: 0.45; cursor: not-allowed; }
+.cp-pilihan { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.cp-pilihan label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+button.kad-stat.cp-pilih { font: inherit; text-align: left; cursor: pointer; width: 100%; }
+button.kad-stat.cp-pilih:hover { background: var(--teal-100); }
+button.kad-stat.cp-pilih.aktif { outline: 3px solid var(--teal-500); outline-offset: 1px; background: var(--teal-100); }
+.jadual td.cp-lama { color: var(--merah); background: var(--merah-100); }
+.jadual td.cp-baru { color: var(--hijau); background: var(--hijau-100); font-weight: 600; }

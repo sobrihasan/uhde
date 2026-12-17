@@ -10,9 +10,9 @@
   <meta name="referrer" content="no-referrer">
   <title>UHDE - Universal Data Extractor</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/tema.css?v=0.6">
-  <link rel="stylesheet" href="css/susunatur.css?v=0.6">
-  <link rel="stylesheet" href="css/komponen.css?v=0.6">
+  <link rel="stylesheet" href="css/tema.css?v=0.7">
+  <link rel="stylesheet" href="css/susunatur.css?v=0.7">
+  <link rel="stylesheet" href="css/komponen.css?v=0.7">
 </head>
 <body>
 
@@ -72,7 +72,7 @@
         <li><button data-skrin="filter"><span class="ikon">&#9881;</span>Smart Filter</button></li>
         <li><button data-skrin="cleaning"><span class="ikon">&#10003;</span>Data Cleaning</button></li>
         <li><button data-skrin="analytics"><span class="ikon">&#9650;</span>Data Analytics</button></li>
-        <li><button data-skrin="comparison" disabled><span class="ikon">&#8644;</span>Data Comparison<span class="lencana-fasa">Fasa 7</span></button></li>
+        <li><button data-skrin="comparison"><span class="ikon">&#8644;</span>Data Comparison</button></li>
         <li><button data-skrin="export" disabled><span class="ikon">&#8681;</span>Data Export<span class="lencana-fasa">Fasa 8</span></button></li>
         <li class="nav-tajuk">Urus</li>
         <li><button data-skrin="projek" disabled><span class="ikon">&#128193;</span>Projek<span class="lencana-fasa">Fasa 9</span></button></li>
@@ -80,7 +80,7 @@
       </ul>
       <div class="sidebar-kaki">
         <button class="butang gelap kecil" id="butang-kunci">&#128274; Kunci sekarang</button>
-        <div>Versi 0.6 (Fasa 6)</div>
+        <div>Versi 0.7 (Fasa 7)</div>
         <div>Data diproses dalam browser ini sahaja.</div>
       </div>
     </aside>
@@ -568,6 +568,82 @@
           </div>
         </section>
 
+        <!-- ---------- DATA COMPARISON (Fasa 7) ---------- -->
+        <section id="skrin-comparison" data-skrin-isi="comparison" class="tersembunyi">
+          <div class="kad">
+            <h2>1. Pilih dua set data</h2>
+            <ul class="senarai-amaran">
+              <li class="info"><strong>Set A</strong> biasanya data lama atau data asas (contoh senarai bulan lepas). <strong>Set B</strong> biasanya data baharu (contoh senarai bulan ini). Kedua-dua set mesti disimpan dahulu melalui Data Import. Data yang dibandingkan ialah data selepas pembersihan. Tapisan aktif tidak digunakan di sini.</li>
+            </ul>
+            <div class="baris-borang">
+              <label class="lebar">Set A (lama / asas)
+                <select id="cp-set-a"></select>
+              </label>
+              <button class="butang kedua" id="cp-tukar" title="Tukar A dan B">&#8644; Tukar</button>
+              <label class="lebar">Set B (baharu)
+                <select id="cp-set-b"></select>
+              </label>
+              <button class="butang" id="cp-semak">Semak kolum</button>
+            </div>
+            <p id="cp-tiada-set" class="teks-lembut tersembunyi">Perlu sekurang-kurangnya dua set data tersimpan. Import dan simpan set data kedua di Data Import.</p>
+          </div>
+
+          <div class="kad tersembunyi" id="cp-kad-tetapan">
+            <h2>2. Pilih kunci padanan dan kolum untuk dibanding</h2>
+            <div id="cp-info-kolum"></div>
+            <h3>Kolum kunci padanan</h3>
+            <p class="teks-lembut kecil">Kunci ialah kolum yang mengenal pasti satu rekod yang sama dalam kedua-dua set, contohnya No KP. Pilih lebih daripada satu jika perlu (contoh No KP + Tarikh Lawatan). Peratus "unik" yang tinggi (hampir 100%) bermaksud kolum itu sesuai dijadikan kunci.</p>
+            <div id="cp-kunci" class="cp-senarai-semak"></div>
+            <h3>Kolum yang dibandingkan</h3>
+            <p class="teks-lembut kecil">Hanya kolum yang ada dalam kedua-dua set. Buang tanda kolum yang tidak penting (contoh nombor siri "Bil").</p>
+            <div class="baris-borang">
+              <button class="butang kedua kecil" id="cp-pilih-semua">Pilih semua</button>
+              <button class="butang kedua kecil" id="cp-pilih-tiada">Kosongkan</button>
+            </div>
+            <div id="cp-banding" class="cp-senarai-semak"></div>
+            <h3>Pilihan</h3>
+            <div class="cp-pilihan">
+              <label><input type="checkbox" id="cp-abai-sengkang" checked> Abaikan sengkang dalam No KP (900101-01-1234 sama dengan 900101011234)</label>
+              <label><input type="checkbox" id="cp-abai-format" checked> Abaikan beza format nombor dan tarikh (7.0 sama dengan 7; 05/03/2026 sama dengan 2026-03-05)</label>
+              <label><input type="checkbox" id="cp-abai-huruf"> Abaikan huruf besar/kecil (AKTIF sama dengan Aktif)</label>
+            </div>
+            <p class="teks-lembut kecil">Ruang berlebihan di awal, di hujung dan di tengah nilai sentiasa diabaikan.</p>
+            <div class="baris-borang"><button class="butang" id="cp-jalan">Bandingkan</button></div>
+          </div>
+
+          <div class="tersembunyi" id="cp-kad-hasil">
+            <div class="kad">
+              <div class="kepala-seksyen">
+                <h2>3. Hasil perbandingan</h2>
+                <span class="lencana teal" id="cp-label-hasil"></span>
+              </div>
+              <p id="cp-ringkasan" class="an-asas"></p>
+              <div class="grid-statistik cp-kad" id="cp-statistik"></div>
+              <p class="kecil teks-lembut">Klik mana-mana kad untuk melihat senarai rekod di bawah.</p>
+              <div id="cp-ubah-kolum"></div>
+            </div>
+            <div class="kad">
+              <div class="kepala-seksyen">
+                <h2 id="cp-tajuk-senarai">Senarai</h2>
+                <div class="kanan baris-borang">
+                  <label id="cp-label-kolum" class="tersembunyi">Kolum
+                    <select id="cp-tapis-kolum"></select>
+                  </label>
+                </div>
+              </div>
+              <p id="cp-terang-senarai" class="teks-lembut kecil"></p>
+              <div class="bekas-jadual tinggi" id="cp-jadual"></div>
+              <div class="pager" id="cp-pager">
+                <button class="butang kedua kecil" data-hal="pertama" aria-label="Halaman pertama">&laquo;</button>
+                <button class="butang kedua kecil" data-hal="sebelum">&lsaquo; Sebelum</button>
+                <span class="kecil" id="cp-info-halaman"></span>
+                <button class="butang kedua kecil" data-hal="seterus">Seterusnya &rsaquo;</button>
+                <button class="butang kedua kecil" data-hal="akhir" aria-label="Halaman akhir">&raquo;</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- ---------- TETAPAN ---------- -->
         <section id="skrin-tetapan" data-skrin-isi="tetapan" class="tersembunyi">
           <div class="kad">
@@ -647,7 +723,7 @@
 
   <div class="bekas-toast" id="bekas-toast" aria-live="polite"></div>
 
-  <script src="lib/chart.umd.min.js?v=0.6"></script>
-  <script type="module" src="js/app.js?v=0.6"></script>
+  <script src="lib/chart.umd.min.js?v=0.7"></script>
+  <script type="module" src="js/app.js?v=0.7"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@
 //  - Satu-satunya sambungan rangkaian ialah ke URL yang pengguna taip sendiri.
 'use strict';
 
-importScripts('../../lib/papaparse.min.js?v=0.6');
+importScripts('../../lib/papaparse.min.js?v=0.7');
 
 const VERSI_DATA = 1;
 const ITERASI_PBKDF2 = 600000;
@@ -40,7 +40,7 @@ const ARAHAN = {
   statusKunci: async () => ({ adaKataLaluan: !!(await dbDapat('tetapan', 'kunci')) }),
   sediaKunci,
   bukaKunci,
-  kunci: async () => { kunci = null; mentah = null; semasa = null; return true; },
+  kunci: async () => { kunci = null; mentah = null; semasa = null; perbandingan = null; cacheSetBanding.clear(); return true; },
   padamSemua,
 
   bacaFail,
@@ -232,7 +232,7 @@ async function padamSemua() {
     try { (await dbJanji).close(); } catch { /* abaikan */ }
     dbJanji = null;
   }
-  kunci = null; mentah = null; semasa = null;
+  kunci = null; mentah = null; semasa = null; perbandingan = null; cacheSetBanding.clear();
   await new Promise((selesai, gagal) => {
     const req = indexedDB.deleteDatabase('uhde');
     req.onsuccess = () => selesai();
@@ -379,7 +379,7 @@ async function prosesBuffer(buf, format, sumber, barisHeader, lapor) {
 function muatXlsx() {
   if (self.XLSX) return;
   try {
-    importScripts('../../lib/xlsx.full.min.js?v=0.6');
+    importScripts('../../lib/xlsx.full.min.js?v=0.7');
   } catch {
     throw ralatPengguna('TIADA_LIB_EXCEL', 'Library Excel (lib/xlsx.full.min.js) tidak dijumpai. Pastikan semua fail UHDE dimuat naik, termasuk folder lib.');
   }
@@ -868,6 +868,8 @@ async function padamSetData({ id }) {
   tx.objectStore('tetapan').delete('tapisan:' + id); // tapisan tersimpan (Fasa 4)
   await selesaiTx(tx);
   if (semasa && semasa.meta && semasa.meta.id === id) semasa = null;
+  cacheSetBanding.delete(id);
+  if (perbandingan && (perbandingan.a.meta.id === id || perbandingan.b.meta.id === id)) perbandingan = null;
   return true;
 }
 
@@ -1413,9 +1415,9 @@ function terapkanOp(rows, op, kolum = semasa.kolum) {
   return { rows: keluar, bil };
 }
 
-function terapkanSemuaOps(rowsAsal, ops) {
+function terapkanSemuaOps(rowsAsal, ops, kolum = semasa.kolum) {
   let rows = rowsAsal;
-  for (const op of ops) rows = terapkanOp(rows, op).rows;
+  for (const op of ops) rows = terapkanOp(rows, op, kolum).rows;
   return rows;
 }
 
@@ -1618,6 +1620,7 @@ async function simpanSemula(lapor) {
   tx.objectStore('meta').put({ id: meta.id, iv: metaSulit.iv, data: metaSulit.data });
   await selesaiTx(tx);
   semasa.meta = meta;
+  cacheSetBanding.delete(meta.id);
   return meta;
 }
 
@@ -2045,3 +2048,263 @@ ARAHAN.analitikKonteks = analitikKonteks;
 ARAHAN.analitikKira = analitikKira;
 ARAHAN.analitikKumpulan = analitikKumpulan;
 ARAHAN.analitikSilang = analitikSilang;
+
+// ======================= FASA 7: DATA COMPARISON =======================
+// Banding dua set data tersimpan (A = asas/lama, B = baharu) menggunakan kolum kunci padanan.
+// Data yang dibandingkan ialah data selepas pembersihan. Tiada data asal diubah.
+
+let perbandingan = null;               // hasil perbandingan terakhir (untuk paparan halaman)
+const cacheSetBanding = new Map();     // id -> { meta, kolum, jenis, rows } (hanya set bukan aktif)
+const HAD_CACHE_BANDING = 2;
+
+/** Baca satu set data tersimpan (dengan langkah pembersihan) tanpa menukar set data aktif. */
+async function bacaSetBanding(id, lapor, mula, akhir) {
+  if (semasa && semasa.meta && semasa.meta.id === id && semasa.rows) {
+    return { meta: semasa.meta, kolum: semasa.kolum, jenis: semasa.jenis, rows: semasa.rows };
+  }
+  if (cacheSetBanding.has(id)) return cacheSetBanding.get(id);
+  lapor(mula, 'Membaca dan menyahsulit set data...');
+  const [rMeta, rIsi] = await Promise.all([dbDapat('meta', id), dbDapat('isi', id)]);
+  if (!rMeta || !rIsi) throw ralatPengguna('TIADA_SET', 'Set data tidak dijumpai. Mungkin telah dipadam.');
+  const meta = await nyahsulitJson(rMeta);
+  const isi = JSON.parse(penyahkod.decode(await nyahsulit(rIsi)));
+  let rows = isi.rows;
+  if (isi.ops && isi.ops.length) {
+    lapor(Math.round((mula + akhir) / 2), 'Menggunakan langkah pembersihan...');
+    rows = terapkanSemuaOps(isi.rows, isi.ops, isi.kolum);
+  }
+  const set = { meta, kolum: isi.kolum, jenis: isi.jenis, rows };
+  while (cacheSetBanding.size >= HAD_CACHE_BANDING) cacheSetBanding.delete(cacheSetBanding.keys().next().value);
+  cacheSetBanding.set(id, set);
+  return set;
+}
+
+async function bacaDuaSet(idA, idB, lapor) {
+  perluKunci();
+  if (!idA || !idB) throw ralatPengguna('BANDING_PILIH', 'Pilih dua set data.');
+  if (idA === idB) throw ralatPengguna('BANDING_SAMA', 'Pilih dua set data yang berbeza.');
+  const a = await bacaSetBanding(idA, lapor, 5, 30);
+  const b = await bacaSetBanding(idB, lapor, 35, 60);
+  return { a, b };
+}
+
+/** Langkah 1: senarai kolum sepunya, kolum yang hanya ada dalam satu set, dan cadangan kunci. */
+async function bandingKolum({ idA, idB }, lapor) {
+  const { a, b } = await bacaDuaSet(idA, idB, lapor);
+  lapor(70, 'Menyemak kolum...');
+  const setB = new Set(b.kolum);
+  const sepunya = a.kolum.filter(k => setB.has(k));
+  const hanyaA = a.kolum.filter(k => !setB.has(k));
+  const setA = new Set(a.kolum);
+  const hanyaB = b.kolum.filter(k => !setA.has(k));
+  const keunikan = (set, nama) => {
+    const j = set.kolum.indexOf(nama);
+    const u = new Set();
+    let kosong = 0;
+    for (const r of set.rows) { const v = r[j].trim(); if (v === '') kosong++; else u.add(v); }
+    const berisi = set.rows.length - kosong;
+    return { unik: u.size, berisi, peratusUnik: berisi ? (u.size / berisi) * 100 : 0 };
+  };
+  const info = sepunya.map(nama => {
+    const ua = keunikan(a, nama), ub = keunikan(b, nama);
+    return {
+      nama, jenisA: a.jenis[a.kolum.indexOf(nama)], jenisB: b.jenis[b.kolum.indexOf(nama)],
+      unikA: ua.peratusUnik, unikB: ub.peratusUnik,
+    };
+  });
+  // Cadangan kunci: kolum IC dahulu, kemudian kolum yang hampir unik dalam kedua-dua set
+  const calon = info.filter(x => Math.min(x.unikA, x.unikB) >= 95)
+    .sort((x, y) => ((y.jenisA === 'ic') - (x.jenisA === 'ic')) || (Math.min(y.unikA, y.unikB) - Math.min(x.unikA, x.unikB)));
+  const ic = info.find(x => x.jenisA === 'ic' || x.jenisB === 'ic');
+  const cadanganKunci = ic ? [ic.nama] : (calon[0] ? [calon[0].nama] : []);
+  lapor(100, 'Siap');
+  return {
+    a: { meta: a.meta, bilRekod: a.rows.length, bilKolum: a.kolum.length },
+    b: { meta: b.meta, bilRekod: b.rows.length, bilKolum: b.kolum.length },
+    sepunya: info, hanyaA, hanyaB, cadanganKunci,
+  };
+}
+
+function normalTeks(v, abaikanHuruf) {
+  const t = String(v).replace(/\s+/g, ' ').trim();
+  return abaikanHuruf ? t.toLowerCase() : t;
+}
+
+/** Langkah 2: jalankan perbandingan. */
+async function bandingJalan({ idA, idB, kunci: kolumKunci, kolumBanding, abaikanHuruf = false, abaikanSengkangIc = true, abaikanFormat = true }, lapor) {
+  const { a, b } = await bacaDuaSet(idA, idB, lapor);
+  if (!Array.isArray(kolumKunci) || !kolumKunci.length) throw ralatPengguna('BANDING_KUNCI', 'Pilih sekurang-kurangnya satu kolum kunci padanan (contoh No KP).');
+  const jA = kolumKunci.map(n => a.kolum.indexOf(n));
+  const jB = kolumKunci.map(n => b.kolum.indexOf(n));
+  if (jA.includes(-1) || jB.includes(-1)) throw ralatPengguna('BANDING_KUNCI', 'Kolum kunci mesti wujud dalam kedua-dua set data.');
+  const banding = (Array.isArray(kolumBanding) ? kolumBanding : [])
+    .filter(n => !kolumKunci.includes(n) && a.kolum.includes(n) && b.kolum.includes(n))
+    .map(n => {
+      const ja = a.kolum.indexOf(n), jb = b.kolum.indexOf(n);
+      return { nama: n, ja, jb, nombor: a.jenis[ja] === 'nombor' && b.jenis[jb] === 'nombor', tarikh: a.jenis[ja] === 'tarikh' || b.jenis[jb] === 'tarikh' };
+    });
+
+  const icKunci = kolumKunci.map((n, i) => a.jenis[jA[i]] === 'ic' || b.jenis[jB[i]] === 'ic');
+  const binaKunci = (r, js) => {
+    let kosongSemua = true;
+    const bahagian = js.map((j, i) => {
+      let t = normalTeks(r[j], abaikanHuruf);
+      if (icKunci[i] && abaikanSengkangIc) t = t.replace(/[-\s]/g, '');
+      if (t !== '') kosongSemua = false;
+      return t;
+    });
+    return kosongSemua ? null : bahagian.join('\u0001');
+  };
+
+  const indeksKunci = (set, js, mula) => {
+    const peta = new Map(); // kunci -> nombor baris pertama, atau -1 jika pendua
+    const pendua = new Map(); // kunci -> senarai baris
+    const kosong = [];
+    for (let i = 0; i < set.rows.length; i++) {
+      if (i % 20000 === 0) lapor(mula + Math.round((i / set.rows.length) * 10), 'Membina indeks kunci...');
+      const k = binaKunci(set.rows[i], js);
+      if (k === null) { kosong.push(i); continue; }
+      if (!peta.has(k)) { peta.set(k, i); continue; }
+      const sedia = peta.get(k);
+      if (sedia !== -1) { pendua.set(k, [sedia, i]); peta.set(k, -1); }
+      else pendua.get(k).push(i);
+    }
+    return { peta, pendua, kosong };
+  };
+  const iA = indeksKunci(a, jA, 62);
+  const iB = indeksKunci(b, jB, 72);
+
+  const samaNilai = (va, vb, c) => {
+    const ta = normalTeks(va, abaikanHuruf), tb = normalTeks(vb, abaikanHuruf);
+    if (ta === tb) return true;
+    if (!abaikanFormat || ta === '' || tb === '') return false;
+    if (c.nombor) { const x = keNombor(ta), y = keNombor(tb); if (!Number.isNaN(x) && !Number.isNaN(y)) return x === y; }
+    if (c.tarikh) {
+      const x = bahagianTarikh(ta), y = bahagianTarikh(tb);
+      if (x && y) return x.y === y.y && x.m === y.m && x.d === y.d;
+    }
+    return false;
+  };
+
+  lapor(82, 'Membandingkan rekod...');
+  const sama = [], berubah = [], hanyaA = [], hanyaB = [];
+  const ubahKolum = new Array(banding.length).fill(0);
+  const sel = []; // { a, b, c } setiap sel yang berubah
+  for (const [k, ia] of iA.peta) {
+    if (ia === -1) continue; // kunci pendua dalam A: tidak dibandingkan
+    if (!iB.peta.has(k)) { if (!iB.pendua.has(k)) hanyaA.push(ia); continue; }
+    const ib = iB.peta.get(k);
+    if (ib === -1) continue; // kunci pendua dalam B
+    const ra = a.rows[ia], rb = b.rows[ib];
+    let ada = false;
+    for (let c = 0; c < banding.length; c++) {
+      const cb = banding[c];
+      if (!samaNilai(ra[cb.ja], rb[cb.jb], cb)) { ada = true; ubahKolum[c]++; sel.push({ a: ia, b: ib, c }); }
+    }
+    (ada ? berubah : sama).push([ia, ib]);
+  }
+  for (const [k, ib] of iB.peta) {
+    if (ib === -1) continue;
+    if (!iA.peta.has(k) && !iA.pendua.has(k)) hanyaB.push(ib);
+  }
+  hanyaA.sort((x, y) => x - y); hanyaB.sort((x, y) => x - y);
+  berubah.sort((x, y) => x[1] - y[1]); sama.sort((x, y) => x[1] - y[1]);
+  sel.sort((x, y) => (x.b - y.b) || (x.c - y.c));
+
+  // Rekod dengan kunci pendua (dalam A atau B): disenaraikan untuk semakan, tidak dibandingkan
+  const pendua = [];
+  const kunciPendua = new Set([...iA.pendua.keys(), ...iB.pendua.keys()]);
+  for (const k of kunciPendua) {
+    for (const i of (iA.pendua.get(k) || (iA.peta.has(k) ? [iA.peta.get(k)] : []))) pendua.push({ set: 'A', i, k });
+    for (const i of (iB.pendua.get(k) || (iB.peta.has(k) ? [iB.peta.get(k)] : []))) pendua.push({ set: 'B', i, k });
+  }
+  pendua.sort((x, y) => (x.k < y.k ? -1 : x.k > y.k ? 1 : 0) || (x.set < y.set ? -1 : x.set > y.set ? 1 : 0) || x.i - y.i);
+  const kosong = [...iA.kosong.map(i => ({ set: 'A', i })), ...iB.kosong.map(i => ({ set: 'B', i }))];
+
+  perbandingan = {
+    a, b, kolumKunci, banding, sama, berubah, hanyaA, hanyaB, sel, pendua, kosong,
+    tetapan: { abaikanHuruf, abaikanSengkangIc, abaikanFormat },
+  };
+  lapor(100, 'Siap');
+  return ringkasanBanding();
+}
+
+function ringkasanBanding() {
+  const p = perbandingan;
+  const penduaA = p.pendua.filter(x => x.set === 'A').length;
+  const penduaB = p.pendua.filter(x => x.set === 'B').length;
+  return {
+    a: { meta: p.a.meta, bilRekod: p.a.rows.length, kolum: p.a.kolum },
+    b: { meta: p.b.meta, bilRekod: p.b.rows.length, kolum: p.b.kolum },
+    kolumKunci: p.kolumKunci, kolumBanding: p.banding.map(c => c.nama),
+    bil: {
+      padan: p.sama.length + p.berubah.length, sama: p.sama.length, berubah: p.berubah.length,
+      hanyaA: p.hanyaA.length, hanyaB: p.hanyaB.length,
+      sel: p.sel.length, penduaA, penduaB,
+      kunciPendua: new Set(p.pendua.map(x => x.k)).size,
+      kosongA: p.kosong.filter(x => x.set === 'A').length, kosongB: p.kosong.filter(x => x.set === 'B').length,
+    },
+    ubahKolum: p.banding.map((c, i) => ({ kolum: c.nama, bil: p.sel.filter(s => s.c === i).length })).filter(x => x.bil > 0).sort((x, y) => y.bil - x.bil),
+    tetapan: p.tetapan,
+  };
+}
+
+/** Satu halaman hasil bagi satu kategori. Nombor baris = kedudukan rekod dalam set data (bermula 1). */
+async function bandingHalaman({ kategori, halaman = 1, saiz = 100, kolum = null }) {
+  perluKunci();
+  const p = perbandingan;
+  if (!p) throw ralatPengguna('BANDING_TIADA', 'Tiada hasil perbandingan. Sila jalankan perbandingan semula.');
+  saiz = Math.max(10, Math.min(Number(saiz) || 100, 500));
+  const kunciPapar = (set, i) => p.kolumKunci.map(n => set.rows[i][set.kolum.indexOf(n)]).join(' | ');
+  let senarai, kepala, bina;
+  switch (kategori) {
+    case 'hanyaA':
+      senarai = p.hanyaA; kepala = ['Baris A', ...p.a.kolum];
+      bina = (i) => [String(i + 1), ...p.a.rows[i]];
+      break;
+    case 'hanyaB':
+      senarai = p.hanyaB; kepala = ['Baris B', ...p.b.kolum];
+      bina = (i) => [String(i + 1), ...p.b.rows[i]];
+      break;
+    case 'sama':
+      senarai = p.sama; kepala = ['Baris A', 'Baris B', ...p.b.kolum];
+      bina = ([ia, ib]) => [String(ia + 1), String(ib + 1), ...p.b.rows[ib]];
+      break;
+    case 'berubah': {
+      const c = kolum ? p.banding.findIndex(x => x.nama === kolum) : -1;
+      senarai = c >= 0 ? p.sel.filter(s => s.c === c) : p.sel;
+      kepala = ['Baris A', 'Baris B', `Kunci (${p.kolumKunci.join(' + ')})`, 'Kolum', 'Nilai dalam A', 'Nilai dalam B'];
+      bina = (s) => {
+        const cb = p.banding[s.c];
+        return [String(s.a + 1), String(s.b + 1), kunciPapar(p.b, s.b), cb.nama, p.a.rows[s.a][cb.ja], p.b.rows[s.b][cb.jb]];
+      };
+      break;
+    }
+    case 'pendua':
+      senarai = p.pendua; kepala = ['Set', 'Baris', `Kunci (${p.kolumKunci.join(' + ')})`, 'Ringkasan rekod'];
+      bina = (x) => {
+        const set = x.set === 'A' ? p.a : p.b;
+        return [x.set, String(x.i + 1), kunciPapar(set, x.i), set.rows[x.i].filter(v => v.trim() !== '').slice(0, 6).join(' | ')];
+      };
+      break;
+    case 'kosong':
+      senarai = p.kosong; kepala = ['Set', 'Baris', 'Ringkasan rekod'];
+      bina = (x) => {
+        const set = x.set === 'A' ? p.a : p.b;
+        return [x.set, String(x.i + 1), set.rows[x.i].filter(v => v.trim() !== '').slice(0, 6).join(' | ')];
+      };
+      break;
+    default:
+      throw ralatPengguna('BANDING_KATEGORI', 'Kategori tidak dikenali.');
+  }
+  const jumlah = senarai.length;
+  const bilHalaman = Math.max(1, Math.ceil(jumlah / saiz));
+  halaman = Math.max(1, Math.min(Number(halaman) || 1, bilHalaman));
+  const baris = senarai.slice((halaman - 1) * saiz, halaman * saiz).map(bina);
+  return { kategori, kepala, baris, jumlah, halaman, bilHalaman, saiz };
+}
+
+ARAHAN.bandingKolum = bandingKolum;
+ARAHAN.bandingJalan = bandingJalan;
+ARAHAN.bandingHalaman = bandingHalaman;
+ARAHAN.bandingRingkasan = async () => { perluKunci(); return perbandingan ? ringkasanBanding() : null; };
