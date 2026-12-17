@@ -249,3 +249,21 @@ dialog.dialog.lebar { width: min(760px, 94vw); }
   .ft-syarat { grid-template-columns: 1fr; }
   .ft-syarat .no { text-align: left; padding: 0; }
 }
+
+/* ---------- Data Cleaning (Fasa 5) ---------- */
+.cl-cadangan { border: 1px solid var(--garis); border-left: 4px solid var(--kuning); border-radius: var(--jejari); padding: 14px 16px; margin-bottom: 12px; background: #fffdf7; }
+.cl-cadangan.diluluskan { border-left-color: var(--hijau); background: var(--hijau-100); }
+.cl-cadangan-kepala { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cl-cadangan-kepala h3 { margin: 0; }
+.cl-cadangan-kepala .kanan { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cl-cadangan .nota { margin: 6px 0 0; color: var(--teks-lembut); font-size: 0.9rem; }
+.cl-preview { margin-top: 12px; }
+.cl-preview .sebelum { color: var(--merah); text-decoration: line-through; text-decoration-color: rgba(192, 57, 43, 0.5); }
+.cl-preview .selepas { color: var(--hijau); font-weight: 600; }
+.cl-preview .ruang-tunjuk { background: #ffe3e0; }
+.cl-langkah { list-style: none; padding: 0; margin: 0; counter-reset: langkah; }
+.cl-langkah li { padding: 8px 12px; border-bottom: 1px solid var(--garis); display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.cl-langkah li::before { counter-increment: langkah; content: counter(langkah) "."; font-weight: 700; color: var(--teal-600); }
+.cl-langkah li .kanan { margin-left: auto; color: var(--teks-lembut); font-size: 0.82rem; }
+.bar-mini { display: inline-block; height: 8px; background: var(--navy-100); border-radius: 4px; width: 120px; vertical-align: middle; overflow: hidden; margin-right: 8px; }
+.bar-mini span { display: block; height: 100%; background: var(--kuning); }

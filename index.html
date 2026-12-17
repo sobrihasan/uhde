@@ -70,7 +70,7 @@
         <li class="nav-tajuk">Analisis</li>
         <li><button data-skrin="explorer"><span class="ikon">&#9776;</span>Data Explorer</button></li>
         <li><button data-skrin="filter"><span class="ikon">&#9881;</span>Smart Filter</button></li>
-        <li><button data-skrin="cleaning" disabled><span class="ikon">&#10003;</span>Data Cleaning<span class="lencana-fasa">Fasa 5</span></button></li>
+        <li><button data-skrin="cleaning"><span class="ikon">&#10003;</span>Data Cleaning</button></li>
         <li><button data-skrin="analytics" disabled><span class="ikon">&#9650;</span>Data Analytics<span class="lencana-fasa">Fasa 6</span></button></li>
         <li><button data-skrin="comparison" disabled><span class="ikon">&#8644;</span>Data Comparison<span class="lencana-fasa">Fasa 7</span></button></li>
         <li><button data-skrin="export" disabled><span class="ikon">&#8681;</span>Data Export<span class="lencana-fasa">Fasa 8</span></button></li>
@@ -80,7 +80,7 @@
       </ul>
       <div class="sidebar-kaki">
         <button class="butang gelap kecil" id="butang-kunci">&#128274; Kunci sekarang</button>
-        <div>Versi 0.4 (Fasa 4)</div>
+        <div>Versi 0.5 (Fasa 5)</div>
         <div>Data diproses dalam browser ini sahaja.</div>
       </div>
     </aside>
@@ -320,6 +320,59 @@
             <div class="kad">
               <h2>Tapisan tersimpan untuk set data ini</h2>
               <div id="ft-tersimpan"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- DATA CLEANING (Fasa 5) ---------- -->
+        <section id="skrin-cleaning" data-skrin-isi="cleaning" class="tersembunyi">
+          <div class="kad" id="cl-tiada">
+            <div class="kosong-besar">
+              <div class="ikon-besar">&#10003;</div>
+              <p>Buka satu set data dahulu di Data Explorer, kemudian kembali ke sini untuk menyemak kualiti data.</p>
+              <button class="butang" data-pergi="explorer">Pergi ke Data Explorer</button>
+            </div>
+          </div>
+
+          <div id="cl-utama" class="tersembunyi">
+            <div class="kad">
+              <div class="kepala-seksyen">
+                <h2>Semakan kualiti data</h2>
+                <span class="lencana teal" id="cl-nama-set"></span>
+                <div class="kanan"><button class="butang kedua" id="cl-imbas">Imbas semula</button></div>
+              </div>
+              <ul class="senarai-amaran">
+                <li class="hijau"><strong>Data asal tidak diubah secara automatik.</strong> Setiap cadangan mesti dilihat (preview) dan diluluskan oleh anda. Data asal sentiasa disimpan dan boleh dipulihkan bila-bila masa.</li>
+              </ul>
+              <div class="grid-statistik" id="cl-statistik"></div>
+            </div>
+
+            <div class="kad" id="cl-kad-langkah">
+              <div class="kepala-seksyen">
+                <h2>Perubahan yang telah diluluskan</h2>
+                <div class="kanan">
+                  <button class="butang kedua kecil" id="cl-batal-akhir">Batalkan perubahan terakhir</button>
+                  <button class="butang bahaya kecil" id="cl-batal-semua">Kembalikan data asal</button>
+                </div>
+              </div>
+              <div id="cl-langkah"></div>
+            </div>
+
+            <div class="kad">
+              <h2>Cadangan pembersihan</h2>
+              <p class="teks-lembut kecil">Klik "Lihat preview" untuk melihat contoh sebelum dan selepas. Butang "Luluskan" hanya aktif selepas preview dilihat.</p>
+              <div id="cl-cadangan"></div>
+            </div>
+
+            <div class="kad">
+              <h2>IC yang perlu disemak secara manual</h2>
+              <div id="cl-ic"></div>
+            </div>
+
+            <div class="kad">
+              <h2>Sel kosong mengikut kolum</h2>
+              <p class="teks-lembut kecil">Laporan sahaja. UHDE tidak mengisi sel kosong secara automatik. Guna Smart Filter (syarat "kosong") untuk melihat rekod berkenaan.</p>
+              <div id="cl-kosong"></div>
             </div>
           </div>
         </section>

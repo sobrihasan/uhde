@@ -13,6 +13,11 @@ Gunakan Google Chrome atau Microsoft Edge versi terkini.
 - JANGAN letak fail data pesakit sebenar dalam folder ini atau dalam GitHub.
 
 ## Senarai perubahan
+### Versi 0.5 (Fasa 5) - 17/12/2026
+- Modul Data Cleaning: kesan rekod pendua (semua kolum, atau ikut kolum IC), sel kosong, format tarikh tidak seragam, IC 11 digit, format IC campuran, IC format saintifik, ruang berlebihan, huruf besar/kecil tidak seragam.
+- Setiap cadangan mesti dilihat (preview) sebelum boleh diluluskan. Data asal disimpan; perubahan disimpan sebagai langkah yang boleh dibatalkan satu demi satu atau semua sekali.
+- Tapisan aktif dikira semula selepas data berubah.
+
 ### Versi 0.4 (Fasa 4) - 17/12/2026
 - Modul Smart Filter: bina tapisan tanpa kod dengan kumpulan syarat, DAN/ATAU di dalam kumpulan dan antara kumpulan.
 - Syarat ikut jenis kolum: teks (mengandungi, sama dengan, bermula/berakhir dengan), senarai nilai dengan bilangan, nombor (>, >=, <, <=, antara), tarikh (pada, sebelum, selepas, antara), kosong/tidak kosong.

@@ -8,12 +8,14 @@ import { dapat, tetap, dengar } from './teras/keadaan.js';
 import * as modulImport from './modul/import.js';
 import * as modulExplorer from './modul/explorer.js';
 import * as modulFilter from './modul/filter.js';
+import * as modulCleaning from './modul/cleaning.js';
 
 const TAJUK = {
   dashboard: 'Dashboard',
   import: 'Data Import',
   explorer: 'Data Explorer',
   filter: 'Smart Filter',
+  cleaning: 'Data Cleaning',
   tetapan: 'Tetapan & Keselamatan',
 };
 
@@ -100,6 +102,7 @@ async function masukAplikasi() {
   modulImport.mula({ pergiKe, kemaskiniDashboard });
   modulExplorer.mula({ pergiKe, paparRingkasan });
   modulFilter.mula({ pergiKe, muatSemulaExplorer: () => modulExplorer.masuk() });
+  modulCleaning.mula();
   pergiKe('dashboard');
 }
 
@@ -120,6 +123,7 @@ function pergiKe(skrin) {
   if (skrin === 'tetapan') kemaskiniTetapan();
   if (skrin === 'explorer') modulExplorer.masuk();
   if (skrin === 'filter') modulFilter.masuk();
+  if (skrin === 'cleaning') modulCleaning.masuk();
   window.scrollTo(0, 0);
 }
 

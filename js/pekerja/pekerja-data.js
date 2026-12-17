@@ -71,6 +71,11 @@ const ARAHAN = {
   senaraiTapisan,
   simpanTapisan,
   padamTapisan,
+  // Fasa 5: Data Cleaning
+  imbasCleaning,
+  previewCleaning,
+  lulusCleaning,
+  batalCleaning,
   setAktif: async () => {
     perluKunci();
     if (!semasa || !semasa.meta) return null;
@@ -796,7 +801,7 @@ async function simpanSetData({ nama }, lapor) {
   lapor(10, 'Menyediakan data...');
   const isi = {
     versi: VERSI_DATA,
-    kolum: semasa.kolum, jenis: semasa.jenis, rows: semasa.rows, profil: semasa.profil,
+    kolum: semasa.kolum, jenis: semasa.jenis, rows: semasa.rowsAsal || semasa.rows, ops: semasa.ops || [], profil: semasa.profilAsal || semasa.profil,
     sumber: semasa.sumber, sheetAktif: semasa.sheetAktif, barisHeader: semasa.barisHeader,
     amaranUmum: semasa.amaranUmum, bilBarisKosongDiabai: semasa.bilBarisKosongDiabai,
   };
@@ -841,7 +846,14 @@ async function bukaSetData({ id }, lapor) {
     kolum: isi.kolum, jenis: isi.jenis, rows: isi.rows, profil: isi.profil,
     sumber: isi.sumber, sheets: null, sheetAktif: isi.sheetAktif, barisHeader: isi.barisHeader,
     amaranUmum: isi.amaranUmum || [], bilBarisKosongDiabai: isi.bilBarisKosongDiabai || 0, meta,
+    // Fasa 5: data asal tidak berubah; perubahan yang diluluskan disimpan sebagai senarai langkah (ops)
+    rowsAsal: isi.rows, profilAsal: isi.profil, ops: isi.ops || [],
   };
+  if (semasa.ops.length) {
+    lapor(85, 'Menggunakan perubahan pembersihan yang telah diluluskan...');
+    semasa.rows = terapkanSemuaOps(semasa.rowsAsal, semasa.ops);
+    semasa.profil = semasa.kolum.map((k, j) => profilKolum(semasa.rows, j, k));
+  }
   mentah = null;
   lapor(100, 'Siap');
   return { meta, ringkasan: ringkasan() };
@@ -1268,4 +1280,378 @@ async function padamTapisan({ id }) {
   const senarai = (await bacaSenaraiTapisan(semasa.meta.id)).filter(t => t.id !== id);
   await tulisSenaraiTapisan(semasa.meta.id, senarai);
   return true;
+}
+
+// ======================= FASA 5: DATA CLEANING =======================
+// Prinsip: data asal (rowsAsal) TIDAK PERNAH diubah. Setiap perubahan yang diluluskan pengguna
+// disimpan sebagai satu "langkah" (op). Data semasa = data asal + semua langkah, mengikut turutan.
+// Pengguna boleh membatalkan langkah terakhir atau kembali ke data asal pada bila-bila masa.
+
+const BIL_CONTOH = 10;
+
+/** Tukar tarikh yang dikenali kepada format pilihan. Nilai yang tidak dikenali tidak diubah. */
+function fungsiTarikh(format) {
+  return (v) => {
+    const t = v.trim();
+    if (!t) return v;
+    const x = nilaiTarikh(t);
+    if (Number.isNaN(x)) return v;
+    const ymd = Math.floor(x);
+    const y = Math.floor(ymd / 1e4), m = Math.floor(ymd / 100) % 100, d = ymd % 100;
+    if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1900 || y > 2100) return v;
+    const minit = Math.round((x - ymd) * 1e4);
+    const p = (n) => String(n).padStart(2, '0');
+    const masa = minit ? ` ${p(Math.floor(minit / 60))}:${p(minit % 60)}` : '';
+    return (format === 'YYYY-MM-DD' ? `${y}-${p(m)}-${p(d)}` : `${p(d)}/${p(m)}/${y}`) + masa;
+  };
+}
+
+function fungsiIcSifar() {
+  return (v) => {
+    const t = v.trim();
+    if (/^\d{11}$/.test(t) && icSah('0' + t)) return '0' + t;
+    if (/^\d{5}-\d{2}-\d{4}$/.test(t) && icSah('0' + t)) return '0' + t;
+    return v;
+  };
+}
+
+function fungsiIcFormat(format) {
+  return (v) => {
+    const t = v.trim();
+    if (!icSah(t)) return v;
+    const d = t.replace(/-/g, '');
+    return format === 'tanpa' ? d : `${d.slice(0, 6)}-${d.slice(6, 8)}-${d.slice(8)}`;
+  };
+}
+
+const fungsiRuang = () => (v) => v.replace(/\s+/g, ' ').trim();
+
+function fungsiHuruf(rows, j, gaya) {
+  if (gaya === 'besar') return (v) => v.toUpperCase();
+  if (gaya === 'kecil') return (v) => v.toLowerCase();
+  if (gaya === 'tajuk') return (v) => v.toLowerCase().replace(/(^|[\s(/-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+  // 'kerap': gunakan ejaan yang paling kerap muncul bagi setiap nilai.
+  // Perbezaan ruang sahaja tidak dikira di sini (itu tugas pembersihan "ruang berlebihan").
+  const bersihkan = (v) => v.replace(/\s+/g, ' ').trim();
+  const kumpulan = new Map(); // kunci huruf kecil -> Map(ejaan -> bil), ikut turutan pertama dijumpai
+  for (const r of rows) {
+    const b = bersihkan(r[j]);
+    if (!b) continue;
+    const k = b.toLowerCase();
+    let g = kumpulan.get(k);
+    if (!g) { g = new Map(); kumpulan.set(k, g); }
+    g.set(b, (g.get(b) || 0) + 1);
+  }
+  const terbaik = new Map();
+  for (const [k, g] of kumpulan) {
+    if (g.size < 2) continue;
+    let best = null, n = -1;
+    for (const [ejaan, bil] of g) if (bil > n) { best = ejaan; n = bil; } // seri: ejaan pertama dijumpai
+    terbaik.set(k, best);
+  }
+  return (v) => {
+    const b = bersihkan(v);
+    if (!b) return v;
+    const t = terbaik.get(b.toLowerCase());
+    return t === undefined || t === b ? v : t;
+  };
+}
+
+function kunciPendua(j) {
+  if (j < 0) return (r) => r.map(v => v.replace(/\s+/g, ' ').trim().toLowerCase()).join('\u0001');
+  return (r) => { const t = r[j].replace(/\s+/g, ' ').trim().toLowerCase(); return t === '' ? null : t; };
+}
+
+/** Bina fungsi sel bagi satu langkah. */
+function fungsiOp(rows, op, j) {
+  switch (op.jenis) {
+    case 'tarikh': return fungsiTarikh(op.format);
+    case 'ic_sifar': return fungsiIcSifar();
+    case 'ic_format': return fungsiIcFormat(op.format);
+    case 'ruang': return fungsiRuang();
+    case 'huruf': return fungsiHuruf(rows, j, op.gaya);
+    default: throw ralatPengguna('OP_TIDAK_SAH', 'Jenis pembersihan tidak dikenali.');
+  }
+}
+
+function indeksKolumOp(op) {
+  if (op.jenis === 'pendua' && op.kolum === null) return -1;
+  const j = semasa.kolum.indexOf(op.kolum);
+  if (j < 0) throw ralatPengguna('OP_KOLUM', `Kolum "${op.kolum}" tidak dijumpai.`);
+  return j;
+}
+
+/** Terapkan satu langkah. Pulangkan baris baharu (data lama tidak diubah) dan bilangan terjejas. */
+function terapkanOp(rows, op, kolum = semasa.kolum) {
+  const j = op.jenis === 'pendua' && op.kolum === null ? -1 : kolum.indexOf(op.kolum);
+  if (op.jenis !== 'pendua' && j < 0) return { rows, bil: 0 };
+  if (op.jenis === 'pendua') {
+    const kunci = kunciPendua(j);
+    const dilihat = new Set();
+    const keluar = [];
+    for (const r of rows) {
+      const k = kunci(r);
+      if (k !== null && dilihat.has(k)) continue;
+      if (k !== null) dilihat.add(k);
+      keluar.push(r);
+    }
+    return { rows: keluar, bil: rows.length - keluar.length };
+  }
+  const f = fungsiOp(rows, op, j);
+  const keluar = rows.slice();
+  let bil = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const v = rows[i][j];
+    const nv = f(v);
+    if (nv !== v) {
+      const salinan = rows[i].slice();
+      salinan[j] = nv;
+      keluar[i] = salinan;
+      bil++;
+    }
+  }
+  return { rows: keluar, bil };
+}
+
+function terapkanSemuaOps(rowsAsal, ops) {
+  let rows = rowsAsal;
+  for (const op of ops) rows = terapkanOp(rows, op).rows;
+  return rows;
+}
+
+/** Preview satu langkah tanpa mengubah apa-apa. */
+function previewOp(op) {
+  const rows = semasa.rows;
+  const j = indeksKolumOp(op);
+  const noBaris = (i) => i + 1;
+  if (op.jenis === 'pendua') {
+    const kunci = kunciPendua(j);
+    const kumpulan = new Map();
+    for (let i = 0; i < rows.length; i++) {
+      const k = kunci(rows[i]);
+      if (k === null) continue;
+      const g = kumpulan.get(k);
+      if (g) g.push(i); else kumpulan.set(k, [i]);
+    }
+    let bil = 0, bilKumpulan = 0;
+    const contoh = [];
+    for (const g of kumpulan.values()) {
+      if (g.length < 2) continue;
+      bil += g.length - 1;
+      bilKumpulan++;
+      if (contoh.length < BIL_CONTOH) {
+        contoh.push({
+          simpan: noBaris(g[0]),
+          buang: g.slice(1, 6).map(noBaris),
+          lebih: Math.max(0, g.length - 6),
+          nilai: j < 0 ? rows[g[0]].slice(0, 4).join(' | ') + (rows[g[0]].length > 4 ? ' | ...' : '') : rows[g[0]][j],
+        });
+      }
+    }
+    return { bil, bilKumpulan, contoh };
+  }
+  const f = fungsiOp(rows, op, j);
+  let bil = 0;
+  const contoh = [];
+  const ringkas = new Map(); // sebelum -> {selepas, bil} untuk paparan perubahan unik
+  for (let i = 0; i < rows.length; i++) {
+    const v = rows[i][j];
+    const nv = f(v);
+    if (nv === v) continue;
+    bil++;
+    if (contoh.length < BIL_CONTOH) contoh.push({ baris: noBaris(i), sebelum: v, selepas: nv });
+    if (op.jenis === 'huruf' && ringkas.size < 50) {
+      const r = ringkas.get(v);
+      if (r) r.bil++; else ringkas.set(v, { selepas: nv, bil: 1 });
+    }
+  }
+  const hasil = { bil, contoh };
+  if (op.jenis === 'huruf') hasil.ringkas = [...ringkas.entries()].map(([sebelum, x]) => ({ sebelum, selepas: x.selepas, bil: x.bil }));
+  return hasil;
+}
+
+function keteranganOp(op) {
+  const k = op.kolum === null ? 'semua kolum' : `kolum "${op.kolum}"`;
+  switch (op.jenis) {
+    case 'pendua': return op.kolum === null ? 'Buang rekod pendua (semua kolum sama), simpan rekod pertama' : `Buang rekod pendua berdasarkan ${k}, simpan rekod pertama`;
+    case 'tarikh': return `Seragamkan format tarikh dalam ${k} kepada ${op.format}`;
+    case 'ic_sifar': return `Tambah sifar di hadapan IC 11 digit dalam ${k}`;
+    case 'ic_format': return `Seragamkan format IC dalam ${k} kepada ${op.format === 'tanpa' ? '900101011234 (tanpa sengkang)' : '900101-01-1234 (dengan sengkang)'}`;
+    case 'ruang': return `Buang ruang kosong berlebihan dalam ${k}`;
+    case 'huruf': return `Seragamkan huruf besar/kecil dalam ${k} (${{ kerap: 'ejaan paling kerap', besar: 'HURUF BESAR', kecil: 'huruf kecil', tajuk: 'Huruf Tajuk' }[op.gaya]})`;
+    default: return op.jenis;
+  }
+}
+
+function sahkanOp(op) {
+  if (!op || typeof op !== 'object') throw ralatPengguna('OP_TIDAK_SAH', 'Pembersihan tidak sah.');
+  const bersih = { jenis: op.jenis, kolum: op.kolum ?? null };
+  if (op.jenis === 'tarikh') bersih.format = op.format === 'YYYY-MM-DD' ? 'YYYY-MM-DD' : 'DD/MM/YYYY';
+  if (op.jenis === 'ic_format') bersih.format = op.format === 'tanpa' ? 'tanpa' : 'sengkang';
+  if (op.jenis === 'huruf') bersih.gaya = ['kerap', 'besar', 'kecil', 'tajuk'].includes(op.gaya) ? op.gaya : 'kerap';
+  if (!['pendua', 'tarikh', 'ic_sifar', 'ic_format', 'ruang', 'huruf'].includes(bersih.jenis)) throw ralatPengguna('OP_TIDAK_SAH', 'Jenis pembersihan tidak dikenali.');
+  if (bersih.jenis !== 'pendua' && bersih.kolum === null) throw ralatPengguna('OP_KOLUM', 'Sila pilih kolum.');
+  indeksKolumOp(bersih);
+  return bersih;
+}
+
+async function previewCleaning({ op }) {
+  perluSetAktif();
+  const o = sahkanOp(op);
+  return { ...previewOp(o), keterangan: keteranganOp(o) };
+}
+
+/** Imbas set data aktif dan senaraikan cadangan pembersihan. */
+async function imbasCleaning(_, lapor) {
+  perluSetAktif();
+  const rows = semasa.rows;
+  const cadangan = [];
+  const tambah = (op, tajuk, nota, pilihan = null) => {
+    const pv = previewOp(op);
+    if (pv.bil > 0) cadangan.push({ op, tajuk, nota, pilihan, bil: pv.bil, bilKumpulan: pv.bilKumpulan, keterangan: keteranganOp(op) });
+  };
+  const bilKolum = semasa.kolum.length;
+
+  lapor(5, 'Mencari rekod pendua...');
+  tambah({ jenis: 'pendua', kolum: null }, 'Rekod pendua (semua kolum sama)',
+    'Rekod yang sama sepenuhnya dalam semua kolum. Rekod pertama disimpan, salinan seterusnya dibuang.');
+
+  const kosong = [];
+  const ic = [];
+  semasa.kolum.forEach((nama, j) => {
+    lapor(10 + (j / bilKolum) * 85, `Memeriksa kolum "${nama}"...`);
+    const jenis = semasa.jenis[j];
+    // Sel kosong (laporan sahaja)
+    let bk = 0;
+    for (const r of rows) if (r[j].trim() === '') bk++;
+    kosong.push({ kolum: nama, bil: bk, peratus: rows.length ? bk / rows.length * 100 : 0 });
+
+    if (jenis === 'ic') {
+      tambah({ jenis: 'pendua', kolum: nama }, `Pendua berdasarkan ${nama}`,
+        'Lebih daripada satu rekod mempunyai IC yang sama. Luluskan hanya jika setiap pesakit sepatutnya muncul sekali sahaja (contoh senarai daftar), BUKAN untuk senarai lawatan.');
+      tambah({ jenis: 'ic_sifar', kolum: nama }, `IC 11 digit dalam ${nama}`,
+        'Sifar di hadapan IC hilang (biasanya kerana disimpan sebagai nombor dalam Excel). UHDE menambah "0" hanya jika hasilnya ialah IC dengan tarikh lahir yang sah.');
+      // Format campuran (dengan / tanpa sengkang)
+      let dgn = 0, tanpa = 0;
+      for (const r of rows) { const t = r[j].trim(); if (icSah(t)) { if (t.includes('-')) dgn++; else tanpa++; } }
+      if (dgn && tanpa) {
+        const sasaran = dgn >= tanpa ? 'sengkang' : 'tanpa';
+        tambah({ jenis: 'ic_format', kolum: nama, format: sasaran }, `Format IC tidak seragam dalam ${nama}`,
+          `${nombor_(dgn)} IC dengan sengkang dan ${nombor_(tanpa)} IC tanpa sengkang.`,
+          { kunci: 'format', nilai: [['sengkang', '900101-01-1234'], ['tanpa', '900101011234']] });
+      }
+      // IC yang tidak boleh dibetulkan (laporan sahaja)
+      let saintifik = 0, lain = 0;
+      const contohBaris = [];
+      for (let i = 0; i < rows.length; i++) {
+        const t = rows[i][j].trim();
+        if (!t || icSah(t)) continue;
+        if (/^\d{11}$/.test(t) && icSah('0' + t)) continue;
+        if (/^\d{5}-\d{2}-\d{4}$/.test(t) && icSah('0' + t)) continue;
+        if (RE_SAINTIFIK.test(t)) saintifik++; else lain++;
+        if (contohBaris.length < 10) contohBaris.push(i + 1);
+      }
+      if (saintifik || lain) ic.push({ kolum: nama, saintifik, lain, contohBaris });
+    }
+    if (jenis === 'tarikh') {
+      const format = {};
+      for (const r of rows) { const f = formatTarikh(r[j].trim()); if (f) format[f] = (format[f] || 0) + 1; }
+      const senarai = Object.entries(format).sort((a, b) => b[1] - a[1]);
+      if (senarai.length > 1) {
+        const sasaran = senarai[0][0].startsWith('YYYY') ? 'YYYY-MM-DD' : 'DD/MM/YYYY';
+        tambah({ jenis: 'tarikh', kolum: nama, format: sasaran }, `Format tarikh tidak seragam dalam ${nama}`,
+          `Ditemui: ${senarai.map(([f, n]) => `${f} (${nombor_(n)})`).join(', ')}. Tarikh seperti 05/03/2026 dibaca sebagai 5 Mac (hari/bulan/tahun, cara Malaysia).`,
+          { kunci: 'format', nilai: [['DD/MM/YYYY', 'DD/MM/YYYY (05/03/2026)'], ['YYYY-MM-DD', 'YYYY-MM-DD (2026-03-05)']] });
+      }
+    }
+    tambah({ jenis: 'ruang', kolum: nama }, `Ruang kosong berlebihan dalam ${nama}`,
+      'Ruang di awal atau hujung nilai, atau dua ruang berturut-turut. Ini boleh menyebabkan "KK A" dan "KK A " dikira sebagai dua fasiliti berbeza.');
+    if (jenis === 'kategori' || jenis === 'teks') {
+      const p = semasa.profil[j];
+      if (p && p.unikTepat && p.bilUnik <= 2000) {
+        tambah({ jenis: 'huruf', kolum: nama, gaya: 'kerap' }, `Huruf besar/kecil tidak seragam dalam ${nama}`,
+          'Nilai yang sama ditulis dengan cara berbeza, contohnya "Aktif", "AKTIF" dan "aktif".',
+          { kunci: 'gaya', nilai: [['kerap', 'Ikut ejaan paling kerap'], ['besar', 'HURUF BESAR'], ['kecil', 'huruf kecil'], ['tajuk', 'Huruf Tajuk']] });
+      }
+    }
+  });
+  lapor(100, 'Siap');
+  return {
+    cadangan, kosong, ic,
+    bilRekod: rows.length, bilRekodAsal: (semasa.rowsAsal || rows).length,
+    langkah: (semasa.ops || []).map(o => ({ keterangan: keteranganOp(o), bil: o.bil, masa: o.masa })),
+  };
+}
+
+function nombor_(n) { return Number(n).toLocaleString('en-MY'); }
+
+/** Selepas data berubah: kira semula profil, kosongkan cache, kira semula tapisan aktif. */
+function selepasDataBerubah() {
+  semasa.profil = semasa.kolum.map((k, j) => profilKolum(semasa.rows, j, k));
+  semasa.cacheUnik = null;
+  let tapisanDikira = false;
+  if (semasa.tapisan) {
+    try {
+      const t = susunTapisan(semasa.tapisan.def);
+      semasa.tapisan = { ...semasa.tapisan, indeks: jalankanTapisan(t), versi: versiTapisanSeterus++ };
+      tapisanDikira = true;
+    } catch { semasa.tapisan = null; }
+  }
+  return tapisanDikira;
+}
+
+/** Simpan semula set data aktif (data asal + langkah) dalam IndexedDB. */
+async function simpanSemula(lapor) {
+  const meta = { ...semasa.meta, bilRekod: semasa.rows.length, dikemaskini: new Date().toISOString() };
+  const isi = {
+    versi: VERSI_DATA,
+    kolum: semasa.kolum, jenis: semasa.jenis, rows: semasa.rowsAsal, ops: semasa.ops, profil: semasa.profilAsal,
+    sumber: semasa.sumber, sheetAktif: semasa.sheetAktif, barisHeader: semasa.barisHeader,
+    amaranUmum: semasa.amaranUmum, bilBarisKosongDiabai: semasa.bilBarisKosongDiabai,
+  };
+  lapor(60, 'Menyulit dan menyimpan...');
+  const isiSulit = await sulit(pengekod.encode(JSON.stringify(isi)));
+  const metaSulit = await sulitJson(meta);
+  const db = await bukaDB();
+  const tx = db.transaction(['meta', 'isi'], 'readwrite');
+  tx.objectStore('isi').put({ id: meta.id, iv: isiSulit.iv, data: isiSulit.data });
+  tx.objectStore('meta').put({ id: meta.id, iv: metaSulit.iv, data: metaSulit.data });
+  await selesaiTx(tx);
+  semasa.meta = meta;
+  return meta;
+}
+
+function pastikanLapisan() {
+  if (!semasa.rowsAsal) { semasa.rowsAsal = semasa.rows; semasa.profilAsal = semasa.profil; }
+  if (!semasa.ops) semasa.ops = [];
+}
+
+async function lulusCleaning({ op }, lapor) {
+  perluSetAktif();
+  pastikanLapisan();
+  const o = sahkanOp(op);
+  lapor(10, 'Menggunakan perubahan...');
+  const { rows, bil } = terapkanOp(semasa.rows, o);
+  if (!bil) throw ralatPengguna('TIADA_PERUBAHAN', 'Tiada rekod yang perlu diubah.');
+  semasa.rows = rows;
+  semasa.ops.push({ ...o, bil, masa: new Date().toISOString() });
+  lapor(30, 'Mengemas kini maklumat kolum...');
+  const tapisanDikira = selepasDataBerubah();
+  const meta = await simpanSemula(lapor);
+  lapor(100, 'Siap');
+  return { bil, meta, keterangan: keteranganOp(o), tapisanDikira };
+}
+
+async function batalCleaning({ semua }, lapor) {
+  perluSetAktif();
+  pastikanLapisan();
+  if (!semasa.ops.length) throw ralatPengguna('TIADA_LANGKAH', 'Tiada perubahan untuk dibatalkan.');
+  if (semua) semasa.ops = [];
+  else semasa.ops.pop();
+  lapor(20, 'Membina semula data daripada data asal...');
+  semasa.rows = terapkanSemuaOps(semasa.rowsAsal, semasa.ops);
+  const tapisanDikira = selepasDataBerubah();
+  const meta = await simpanSemula(lapor);
+  lapor(100, 'Siap');
+  return { meta, tapisanDikira };
 }
